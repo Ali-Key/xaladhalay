@@ -4,6 +4,7 @@ import { Search, Copy, Check, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
 import { PageHero } from './AboutPages';
+import { EmptyState, Pagination } from '../../components/ui/InstitutionalUI';
 
 const PAGE_SIZE = 9;
 
@@ -66,7 +67,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
         description="Academic inquiries, archival fieldwork, and completed studies examining peacebuilding, historical memory, and reconciliation in Somalia."
       />
 
-      <section className="py-6 px-4 sm:px-6 bg-surface-muted border-b border-border-hairline">
+      <section className="py-6 px-4 sm:px-6 bg-surface border-b border-border-hairline">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
           <div className="md:col-span-5">
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
@@ -78,7 +79,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by title, region, or keyword..."
-                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green focus:ring-1 focus:ring-brand-green"
+                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
                 />
               </div>
             </label>
@@ -89,7 +90,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-md border border-border-hairline bg-surface px-3 py-2 text-sm font-normal focus:border-brand-green"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
               >
                 <option value="all">All Categories</option>
                 {db.researchCategories.map((c) => (
@@ -106,7 +107,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded-md border border-border-hairline bg-surface px-3 py-2 text-sm font-normal focus:border-brand-green"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
               >
                 <option value="all">All Statuses</option>
                 <option value="ongoing">Ongoing</option>
@@ -127,21 +128,21 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
               <Link
                 to="/research"
                 aria-current={!presetStatus ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-md ${!presetStatus ? 'bg-brand-green text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
+                className={`px-3 py-1.5 rounded-md ${!presetStatus ? 'bg-brand-blue-dark text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
               >
                 All
               </Link>
               <Link
                 to="/research/ongoing"
                 aria-current={presetStatus === 'ongoing' ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-md ${presetStatus === 'ongoing' ? 'bg-brand-green text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
+                className={`px-3 py-1.5 rounded-md ${presetStatus === 'ongoing' ? 'bg-brand-blue-dark text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
               >
                 Ongoing
               </Link>
               <Link
                 to="/research/completed"
                 aria-current={presetStatus === 'completed' ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-md ${presetStatus === 'completed' ? 'bg-brand-green text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
+                className={`px-3 py-1.5 rounded-md ${presetStatus === 'completed' ? 'bg-brand-blue-dark text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
               >
                 Completed
               </Link>
@@ -149,10 +150,10 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
           </div>
 
           {filtered.length === 0 ? (
-            <div className="bg-surface border border-border-hairline rounded-md p-10 text-center">
-              <p className="text-base font-semibold text-ink">No matching research records</p>
-              <p className="text-sm text-ink-muted mt-1">Adjust your filters or search query.</p>
-            </div>
+            <EmptyState
+              title="No matching research records"
+              description="Adjust your filters or search query."
+            />
           ) : (
             <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
@@ -177,7 +178,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                         <span
                           className={
                             item.projectStatus === 'ongoing'
-                              ? 'font-semibold text-brand-blue capitalize'
+                              ? 'font-semibold text-brand-blue-dark capitalize'
                               : 'font-semibold text-brand-green capitalize'
                           }
                         >
@@ -192,12 +193,12 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                     </div>
                   </div>
                   <div className="px-6 py-3.5 border-t border-border-hairline bg-surface-subtle flex items-center justify-between text-xs">
-                    <span className="font-mono text-ink-muted">
+                    <span className="font-mono text-ink-subtle">
                       {item.region} · {item.startYear}
                     </span>
                     <Link
                       to={`/research/${item.slug}`}
-                      className="font-semibold text-brand-green hover:underline"
+                      className="font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
                     >
                       View Details →
                     </Link>
@@ -205,29 +206,12 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                 </article>
               ))}
             </div>
-            {totalPages > 1 && (
-              <nav aria-label="Research pagination" className="flex items-center justify-center gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={page === 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Previous
-                </button>
-                <span className="text-xs font-mono text-ink-muted tabular-nums px-2">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page === totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Next
-                </button>
-              </nav>
-            )}
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              ariaLabel="Research pagination"
+            />
             </>
           )}
         </div>

@@ -11,7 +11,7 @@ Integrated public institutional website and role-based Administration CMS built 
      - Research (`/research`, `/research/ongoing`, `/research/completed`, `/research/:slug`)
      - Publications (`/publications`, category routes, `/publications/:slug`)
      - Programs (`/programs`, `/programs/:slug`), News (`/news`, `/news/:slug`), Events (`/events`, `/events/:slug`)
-     - Gallery (`/gallery`), Team (`/team`, `/team/:slug`), Contact & Partnership Inquiries (`/contact`), Legal (`/privacy-policy`, `/terms`)
+     - Gallery (`/gallery`), Team (`/team`, `/team/:slug`), Search (`/search`), FAQ (`/faq`), Contact & Partnership Inquiries (`/contact`), Legal (`/privacy-policy`, `/terms`)
    - Displays **only published records** managed through the Administration CMS.
 
 2. **Administration Portal (`/admin`)**
@@ -26,7 +26,7 @@ Integrated public institutional website and role-based Administration CMS built 
 
 ## Database & Supabase Migration
 
-Because hosted database provisioning was declined during setup, the running preview operates with a reactive `localStorage`-backed repository (`xaladhalay_enterprise_db_v2`) so every public page and admin module works immediately end-to-end.
+The running preview operates with a reactive `localStorage`-backed repository (`xaladhalay_enterprise_db_v2`) so every public page and admin module works immediately end-to-end without requiring external credentials.
 
 A production-ready PostgreSQL/Supabase migration covering all 17 tables (`profiles`, `user_roles`, `pages`, `research_categories`, `research_projects`, `publication_categories`, `publications`, `programs`, `news_articles`, `events`, `gallery_items`, `media_assets`, `team_members`, `contact_messages`, `partnership_inquiries`, `site_settings`, `audit_logs`), foreign keys, unique slugs, indexes, and Row Level Security policies is included at:
 

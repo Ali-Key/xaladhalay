@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../SafeImage';
+import { RouteSeo } from '../RouteSeo';
+import { BrandAccentBar } from '../ui/InstitutionalUI';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, exact: true },
@@ -88,33 +90,38 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F3F5F4] text-ink">
+    <div className="min-h-screen flex bg-surface-muted text-ink">
+      <RouteSeo
+        title={`${activeNav?.label ?? 'Dashboard'} | Admin Portal`}
+        noIndex
+      />
       <a
         href="#admin-main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-green focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-blue-dark focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
       >
         Skip to main content
       </a>
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-brand-navy text-white border-r border-brand-navy-deep transition-[width] duration-200 ${
+        className={`hidden lg:flex flex-col shrink-0 bg-surface text-ink border-r border-border-hairline transition-[width] duration-200 ${
           collapsed ? 'w-[76px]' : 'w-[252px]'
         }`}
       >
-        <div className="h-[72px] px-4 flex items-center justify-between border-b border-white/10">
+        <BrandAccentBar />
+        <div className="h-[69px] px-4 flex items-center justify-between border-b border-border-hairline">
           <Link to="/admin" className="flex items-center gap-2.5 min-w-0">
             <SafeImage
               src={db.siteSettings.logoUrl}
               alt="Logo"
-              className="w-9 h-9 rounded-sm bg-white p-0.5 object-contain shrink-0"
+              className="w-9 h-9 rounded-sm bg-surface border border-border-hairline p-0.5 object-contain shrink-0"
               fallbackTitle="XI"
             />
             {!collapsed && (
               <div className="min-w-0">
-                <p className="font-headline text-sm font-bold leading-tight truncate">
+                <p className="font-headline text-sm font-bold leading-tight text-ink truncate">
                   {db.siteSettings.shortName}
                 </p>
-                <p className="text-[11px] text-white/65 truncate">Admin CMS</p>
+                <p className="text-[11px] font-medium text-brand-green truncate">Admin CMS</p>
               </div>
             )}
           </Link>
@@ -145,16 +152,16 @@ export function AdminLayout() {
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                   isActive
-                    ? 'bg-brand-green text-white'
-                    : 'text-white/75 hover:bg-white/10 hover:text-white'
+                    ? 'bg-brand-blue-tint text-brand-blue-dark font-semibold border border-brand-blue/35'
+                    : 'text-ink-subtle hover:bg-surface-muted hover:text-ink border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-brand-blue-dark' : 'text-ink-muted'}`} />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </span>
                 {!collapsed && badge > 0 && (
-                  <span className="font-mono text-[11px] bg-white/20 px-1.5 py-0.5 rounded tabular-nums">
+                  <span className="font-mono text-[11px] bg-brand-blue-dark text-white px-1.5 py-0.5 rounded tabular-nums">
                     {badge}
                   </span>
                 )}
@@ -163,10 +170,10 @@ export function AdminLayout() {
           })}
         </nav>
 
-        <div className="p-2.5 border-t border-white/10 flex flex-col gap-1">
+        <div className="p-2.5 border-t border-border-hairline flex flex-col gap-1">
           <Link
             to="/"
-            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-white/75 hover:bg-white/10 hover:text-white"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-ink-subtle hover:bg-surface-muted hover:text-brand-blue-dark"
           >
             <ExternalLink className="w-4 h-4 shrink-0" />
             {!collapsed && <span>View Public Site</span>}
@@ -174,7 +181,7 @@ export function AdminLayout() {
           <button
             type="button"
             onClick={handleLogout}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-white/75 hover:bg-white/10 hover:text-white cursor-pointer w-full text-left"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-ink-subtle hover:bg-surface-muted hover:text-ink cursor-pointer w-full text-left"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!collapsed && <span>Log Out</span>}
@@ -191,14 +198,15 @@ export function AdminLayout() {
           className="fixed inset-0 z-50 lg:hidden flex"
         >
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[80vw] bg-brand-navy text-white flex flex-col h-full">
-            <div className="h-[64px] px-4 flex items-center justify-between border-b border-white/10">
-              <span className="font-headline text-sm font-bold">Xaladhalay Admin</span>
+          <aside className="relative z-10 w-64 max-w-[80vw] bg-surface text-ink border-r border-border-hairline flex flex-col h-full">
+            <BrandAccentBar />
+            <div className="h-[61px] px-4 flex items-center justify-between border-b border-border-hairline">
+              <span className="font-headline text-sm font-bold text-ink">Xaladhalay Admin</span>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close sidebar"
-                className="inline-flex items-center justify-center w-10 h-10 rounded hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center justify-center w-10 h-10 rounded hover:bg-surface-muted text-ink-muted cursor-pointer"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -215,7 +223,9 @@ export function AdminLayout() {
                     to={item.to}
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-xs font-medium ${
-                      isActive ? 'bg-brand-green text-white' : 'text-white/80 hover:bg-white/10'
+                      isActive
+                        ? 'bg-brand-blue-tint text-brand-blue-dark font-semibold'
+                        : 'text-ink-subtle hover:bg-surface-muted hover:text-ink'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -224,14 +234,14 @@ export function AdminLayout() {
                 );
               })}
             </nav>
-            <div className="p-3 border-t border-white/10 flex flex-col gap-1">
-              <Link to="/" className="flex items-center gap-2 px-3 py-2 text-xs text-white/80 hover:bg-white/10 rounded-md">
+            <div className="p-3 border-t border-border-hairline flex flex-col gap-1">
+              <Link to="/" className="flex items-center gap-2 px-3 py-2 text-xs text-ink-subtle hover:bg-surface-muted hover:text-brand-blue-dark rounded-md">
                 <ExternalLink className="w-4 h-4" /> Public Website
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex items-center gap-2 px-3 py-2 text-xs text-white/80 hover:bg-white/10 rounded-md text-left cursor-pointer"
+                className="flex items-center gap-2 px-3 py-2 text-xs text-ink-subtle hover:bg-surface-muted hover:text-ink rounded-md text-left cursor-pointer"
               >
                 <LogOut className="w-4 h-4" /> Log Out
               </button>
@@ -304,7 +314,7 @@ export function AdminLayout() {
                 onClick={handleLogout}
                 title="Sign out"
                 aria-label={`Sign out (${currentUser.fullName})`}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-brand-navy text-white text-xs font-semibold hover:bg-brand-navy-deep cursor-pointer"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer"
               >
                 {currentUser.fullName.slice(0, 2).toUpperCase()}
               </button>

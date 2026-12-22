@@ -63,22 +63,22 @@ export function AdminDashboardPage() {
     {
       name: 'Ongoing',
       count: db.researchProjects.filter((r) => r.projectStatus === 'ongoing').length,
-      color: '#1767B5',
+      color: 'var(--brand-blue)',
     },
     {
       name: 'Completed',
       count: db.researchProjects.filter((r) => r.projectStatus === 'completed').length,
-      color: '#075B35',
+      color: 'var(--brand-green)',
     },
     {
       name: 'Published',
       count: db.researchProjects.filter((r) => r.publishStatus === 'published').length,
-      color: '#13804B',
+      color: 'var(--brand-blue-dark)',
     },
     {
       name: 'Draft',
       count: db.researchProjects.filter((r) => r.publishStatus === 'draft').length,
-      color: '#8A5A00',
+      color: 'var(--text-secondary)',
     },
   ];
 
@@ -88,17 +88,24 @@ export function AdminDashboardPage() {
     <div className="flex flex-col gap-6">
       {/* Real KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {stats.map((stat) => {
+        {stats.map((stat, idx) => {
           const Icon = stat.icon;
+          const isBlue = idx % 2 === 0;
           return (
             <Link
               key={stat.label}
               to={stat.to}
-              className="bg-surface border border-border-hairline rounded-lg p-5 hover:border-brand-green transition-colors flex flex-col justify-between gap-3"
+              className="bg-surface border border-border-hairline rounded-lg p-5 hover:border-brand-blue transition-colors flex flex-col justify-between gap-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <p className="text-xs font-medium text-ink-muted">{stat.label}</p>
-                <div className="w-8 h-8 rounded-md bg-brand-green-tint text-brand-green flex items-center justify-center shrink-0">
+                <div
+                  className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
+                    isBlue
+                      ? 'bg-brand-blue-tint text-brand-blue-dark'
+                      : 'bg-brand-green-tint text-brand-green'
+                  }`}
+                >
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
@@ -127,18 +134,18 @@ export function AdminDashboardPage() {
           >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={inventoryData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5EBE7" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4E5E55' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#4E5E55' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 12, fill: 'var(--text-secondary-strong)' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--text-secondary-strong)' }} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#D5DDD8',
-                    borderRadius: '6px',
+                    backgroundColor: 'var(--brand-white)',
+                    borderColor: 'var(--border)',
+                    borderRadius: 'var(--radius-sm)',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="count" fill="#075B35" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="count" fill="var(--brand-blue-dark)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -158,14 +165,14 @@ export function AdminDashboardPage() {
           >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={researchBreakdown} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5EBE7" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#4E5E55' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#4E5E55' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 12, fill: 'var(--text-secondary-strong)' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--text-secondary-strong)' }} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#D5DDD8',
-                    borderRadius: '6px',
+                    backgroundColor: 'var(--brand-white)',
+                    borderColor: 'var(--border)',
+                    borderRadius: 'var(--radius-sm)',
                     fontSize: '12px',
                   }}
                 />
@@ -180,13 +187,45 @@ export function AdminDashboardPage() {
         </div>
       </div>
 
+      {/* Pending Editorial & Administrative Tasks (real counts only) */}
+      <div className="bg-surface border border-border-hairline rounded-lg p-5 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-ink">Pending Editorial &amp; Administrative Tasks</h2>
+          <span className="text-xs text-ink-subtle">Live queue</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <Link to="/admin/research" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+            <p className="font-semibold text-ink tabular-nums">
+              {db.researchProjects.filter((r) => r.publishStatus === 'in_review' || r.publishStatus === 'draft').length}
+            </p>
+            <p className="text-ink-subtle mt-0.5">Research drafts / in review</p>
+          </Link>
+          <Link to="/admin/publications" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+            <p className="font-semibold text-ink tabular-nums">
+              {db.publications.filter((p) => p.status === 'in_review' || p.status === 'draft').length}
+            </p>
+            <p className="text-ink-subtle mt-0.5">Publications awaiting release</p>
+          </Link>
+          <Link to="/admin/messages" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+            <p className="font-semibold text-ink tabular-nums">{unreadMessages}</p>
+            <p className="text-ink-subtle mt-0.5">Unread contact messages</p>
+          </Link>
+          <Link to="/admin/inquiries" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+            <p className="font-semibold text-ink tabular-nums">
+              {db.partnershipInquiries.filter((i) => i.status === 'new').length}
+            </p>
+            <p className="text-ink-subtle mt-0.5">New partnership inquiries</p>
+          </Link>
+        </div>
+      </div>
+
       {/* Recent Activity & Quick Queues */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 bg-surface border border-border-hairline rounded-lg overflow-hidden">
           <div className="px-5 py-4 border-b border-border-hairline flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">Recent Administrative Activity</h2>
             {can('view_audit_logs') && (
-              <Link to="/admin/audit-logs" className="text-xs font-semibold text-brand-green hover:underline">
+              <Link to="/admin/audit-logs" className="text-xs font-semibold text-brand-blue-dark hover:underline">
                 View all logs
               </Link>
             )}
@@ -211,7 +250,7 @@ export function AdminDashboardPage() {
         <div className="lg:col-span-5 bg-surface border border-border-hairline rounded-lg overflow-hidden">
           <div className="px-5 py-4 border-b border-border-hairline flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">Recent Partnership Inquiries</h2>
-            <Link to="/admin/inquiries" className="text-xs font-semibold text-brand-green hover:underline">
+            <Link to="/admin/inquiries" className="text-xs font-semibold text-brand-blue-dark hover:underline">
               Manage
             </Link>
           </div>

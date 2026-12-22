@@ -73,9 +73,24 @@ export const ALLOWED_MEDIA_MIME_TYPES = [
 
 export const MAX_MEDIA_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+const MIME_EXTENSIONS: Record<(typeof ALLOWED_MEDIA_MIME_TYPES)[number], string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
+};
+
 export function validateUploadFile(file: File): string | null {
   if (!(ALLOWED_MEDIA_MIME_TYPES as readonly string[]).includes(file.type)) {
     return 'Unsupported file type. Allowed formats: JPEG, PNG, WebP, and PDF.';
+  }
+  const lowerName = file.name.toLowerCase();
+  const validExts = MIME_EXTENSIONS[file.type as keyof typeof MIME_EXTENSIONS] ?? [];
+  if (!validExts.some((ext) => lowerName.endsWith(ext))) {
+    return 'File extension does not match the declared file type.';
+  }
+  if (file.size <= 0) {
+    return 'Uploaded file is empty.';
   }
   if (file.size > MAX_MEDIA_FILE_BYTES) {
     return 'File exceeds the 5 MB upload limit.';

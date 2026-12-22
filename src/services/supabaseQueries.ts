@@ -8,6 +8,17 @@
  */
 
 const DEFAULT_TTL_MS = 60_000; // 1 minute fresh window
+const REQUEST_TIMEOUT_MS = 10_000; // Prevent hung deduplicated requests
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
 
 interface CacheEntry<T> {
   data: T;
@@ -55,7 +66,7 @@ async function cachedFetch<T>(
   const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
 
   const promise = (async () => {
-    const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    const res = await fetchWithTimeout(`${baseUrl}/rest/v1/${path}`, {
       headers: {
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`,
@@ -164,7 +175,7 @@ export async function fetchPaginatedTable<T>(
   const baseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
   const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
 
-  const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+  const res = await fetchWithTimeout(`${baseUrl}/rest/v1/${path}`, {
     headers: {
       apikey: anonKey,
       Authorization: `Bearer ${anonKey}`,

@@ -45,6 +45,12 @@ const ContactPage = lazy(() =>
 const LegalPage = lazy(() =>
   import('./pages/public/CommunityPages').then((m) => ({ default: m.LegalPage }))
 );
+const GlobalSearchPage = lazy(() =>
+  import('./pages/public/SearchFaqPages').then((m) => ({ default: m.GlobalSearchPage }))
+);
+const FaqPage = lazy(() =>
+  import('./pages/public/SearchFaqPages').then((m) => ({ default: m.FaqPage }))
+);
 
 // Lazy-load the entire Admin CMS + Recharts bundle on demand
 const AdminLoginPage = lazy(() =>
@@ -164,6 +170,8 @@ export default function App() {
               <Route path="/team" element={<TeamPage />} />
               <Route path="/team/:slug" element={<TeamPage />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route path="/search" element={<GlobalSearchPage />} />
+              <Route path="/faq" element={<FaqPage />} />
               <Route path="/privacy-policy" element={<LegalPage kind="privacy" />} />
               <Route path="/terms" element={<LegalPage kind="terms" />} />
             </Route>

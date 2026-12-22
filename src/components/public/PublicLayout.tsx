@@ -7,13 +7,15 @@ import {
   MapPin,
   Menu,
   Phone,
+  Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../SafeImage';
-import { WORK_AREAS } from '../../data/initialDatabase';
 import { isSafeUrl } from '../../utils/security';
+import { RouteSeo } from '../RouteSeo';
+import { BrandAccentBar } from '../ui/InstitutionalUI';
 
 interface DropdownGroup {
   label: string;
@@ -63,16 +65,9 @@ export function PublicLayout() {
         { label: 'Overview', to: '/about' },
         { label: 'History & Origin', to: '/about/history' },
         { label: 'Mission & Vision', to: '/about/mission-vision' },
+        { label: 'Our Focus Areas', to: '/our-work' },
         { label: 'Institutional Values', to: '/about/values' },
-        { label: 'Leadership', to: '/about/leadership' },
-      ],
-    },
-    {
-      label: 'Our Work',
-      to: '/our-work',
-      items: [
-        { label: 'All Focus Areas', to: '/our-work' },
-        ...WORK_AREAS.map((w) => ({ label: w.title, to: `/our-work/${w.slug}` })),
+        { label: 'Leadership & Team', to: '/team' },
       ],
     },
     {
@@ -93,55 +88,131 @@ export function PublicLayout() {
         { label: 'Reports', to: '/publications/reports' },
         { label: 'Policy Briefs', to: '/publications/policy-briefs' },
         { label: 'Academic Articles', to: '/publications/academic-articles' },
+        { label: 'Educational Resources', to: '/publications/educational-resources' },
+      ],
+    },
+    {
+      label: 'News & Insights',
+      to: '/news',
+      items: [
+        { label: 'All News & Insights', to: '/news' },
+        { label: 'Media Gallery', to: '/gallery' },
       ],
     },
   ];
 
-  const flatLinks = [
-    { label: 'Programs', to: '/programs' },
-    { label: 'News', to: '/news' },
-    { label: 'Events', to: '/events' },
-    { label: 'Gallery', to: '/gallery' },
-    { label: 'Team', to: '/team' },
-  ];
-
   const isActive = (to: string) =>
-    to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
+    to === '/'
+      ? location.pathname === '/'
+      : to === '/about'
+      ? location.pathname.startsWith('/about') ||
+        location.pathname.startsWith('/our-work') ||
+        location.pathname.startsWith('/team')
+      : to === '/news'
+      ? location.pathname.startsWith('/news') || location.pathname.startsWith('/gallery')
+      : location.pathname.startsWith(to);
+
+  const pageTitleMap: Record<string, string> = {
+    '/': `${s.institutionName} | Somalia`,
+    '/about': `About Us | ${s.shortName}`,
+    '/our-work': `Focus Areas | ${s.shortName}`,
+    '/research': `Research Directory | ${s.shortName}`,
+    '/publications': `Publications Library | ${s.shortName}`,
+    '/programs': `Programs | ${s.shortName}`,
+    '/news': `News & Insights | ${s.shortName}`,
+    '/events': `Events | ${s.shortName}`,
+    '/gallery': `Gallery | ${s.shortName}`,
+    '/team': `Team & Leadership | ${s.shortName}`,
+    '/contact': `Contact | ${s.shortName}`,
+    '/search': `Search | ${s.shortName}`,
+    '/faq': `FAQ | ${s.shortName}`,
+    '/privacy-policy': `Privacy Policy | ${s.shortName}`,
+    '/terms': `Terms of Use | ${s.shortName}`,
+  };
+  const basePath = `/${location.pathname.split('/')[1] || ''}`;
+  const seoTitle = pageTitleMap[basePath] ?? `${s.shortName} | Peace Studies & Reconciliation`;
+
+  const renderDropdown = (group: DropdownGroup, widthClass = 'w-56') => (
+    <div
+      key={group.label}
+      className="relative"
+      onMouseEnter={() => setOpenMenu(group.label)}
+      onMouseLeave={() => setOpenMenu(null)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpenMenu((prev) => (prev === group.label ? null : group.label))}
+        aria-haspopup="true"
+        aria-expanded={openMenu === group.label}
+        className={`inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap py-1 border-b-2 transition-colors cursor-pointer ${
+          isActive(group.to)
+            ? 'text-brand-blue-dark border-brand-blue'
+            : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+        }`}
+      >
+        <span>{group.label}</span>
+        <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+      </button>
+      {openMenu === group.label && (
+        <div className={`absolute left-0 top-full pt-2 ${widthClass} z-50`}>
+          <div className="bg-surface border border-border-hairline rounded-md shadow-lg py-1.5">
+            {group.items.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={location.pathname === item.to ? 'page' : undefined}
+                onClick={() => setOpenMenu(null)}
+                className="block px-4 py-2 text-sm text-ink-muted hover:bg-surface-muted hover:text-brand-blue-dark transition-colors"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-bg-page text-ink">
+      <RouteSeo
+        title={seoTitle}
+        description={s.footerDescription}
+        canonicalPath={location.pathname}
+      />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-green focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-blue-dark focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
       >
         Skip to main content
       </a>
       {/* Top Institutional Utility Bar */}
-      <div className="bg-brand-navy text-white py-2 px-4 sm:px-6 text-xs">
+      <BrandAccentBar />
+      <div className="bg-surface-muted text-ink-subtle border-b border-border-hairline py-2 px-4 sm:px-6 text-xs">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <MapPin className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
+              <MapPin className="w-3.5 h-3.5 text-brand-green" aria-hidden="true" />
               {s.location}
             </span>
             <a
               href={`mailto:${s.email}`}
-              className="inline-flex items-center gap-1.5 hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 hover:text-brand-blue-dark hover:underline whitespace-nowrap"
             >
-              <Mail className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
+              <Mail className="w-3.5 h-3.5 text-brand-blue-dark" aria-hidden="true" />
               {s.email}
             </a>
             <a
               href={`tel:${s.phone.replace(/\s+/g, '')}`}
-              className="hidden sm:inline-flex items-center gap-1.5 font-mono tabular-nums hover:underline whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 font-mono tabular-nums hover:text-brand-blue-dark hover:underline whitespace-nowrap"
             >
-              <Phone className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
+              <Phone className="w-3.5 h-3.5 text-brand-green" aria-hidden="true" />
               {s.phone}
             </a>
           </div>
           <Link
             to="/admin"
-            className="inline-flex items-center gap-1.5 font-medium text-white/90 hover:text-white hover:underline whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline whitespace-nowrap"
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
             Admin Portal
@@ -173,114 +244,74 @@ export function PublicLayout() {
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
+          {/* Desktop Navigation (exactly 8 clean primary links) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden xl:flex items-center gap-5"
+            className="hidden lg:flex items-center gap-5 xl:gap-6"
           >
             <Link
               to="/"
               aria-current={location.pathname === '/' ? 'page' : undefined}
               className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
                 location.pathname === '/'
-                  ? 'text-brand-green border-brand-green'
-                  : 'text-ink-muted border-transparent hover:text-brand-green'
+                  ? 'text-brand-blue-dark border-brand-blue'
+                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
               }`}
             >
               Home
             </Link>
 
-            {dropdowns.map((group) => (
-              <div
-                key={group.label}
-                className="relative"
-                onMouseEnter={() => setOpenMenu(group.label)}
-                onMouseLeave={() => setOpenMenu(null)}
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenMenu((prev) => (prev === group.label ? null : group.label))
-                  }
-                  aria-haspopup="true"
-                  aria-expanded={openMenu === group.label}
-                  className={`inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap py-1 border-b-2 transition-colors cursor-pointer ${
-                    isActive(group.to)
-                      ? 'text-brand-green border-brand-green'
-                      : 'text-ink-muted border-transparent hover:text-brand-green'
-                  }`}
-                >
-                  <span>{group.label}</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
-                </button>
-                {openMenu === group.label && (
-                  <div className="absolute left-0 top-full pt-2 w-56 z-50">
-                    <div className="bg-surface border border-border-hairline rounded-md shadow-lg py-1.5">
-                      {group.items.map((item) => (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          aria-current={location.pathname === item.to ? 'page' : undefined}
-                          onClick={() => setOpenMenu(null)}
-                          className="block px-4 py-2 text-sm text-ink-muted hover:bg-surface-muted hover:text-brand-green transition-colors"
-                        >
-                          {item.label}
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
+            {dropdowns.slice(0, 3).map((group) => renderDropdown(group, 'w-56'))}
 
-            {flatLinks.map((link) => (
-              <Link
-                key={link.to}
-                to={link.to}
-                aria-current={isActive(link.to) ? 'page' : undefined}
-                className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
-                  isActive(link.to)
-                    ? 'text-brand-green border-brand-green'
-                    : 'text-ink-muted border-transparent hover:text-brand-green'
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
+            <Link
+              to="/programs"
+              aria-current={isActive('/programs') ? 'page' : undefined}
+              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
+                isActive('/programs')
+                  ? 'text-brand-blue-dark border-brand-blue'
+                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+              }`}
+            >
+              Programs
+            </Link>
 
-          {/* Compact Desktop Nav (lg–xl) */}
-          <nav
-            aria-label="Primary navigation compact"
-            className="hidden lg:flex xl:hidden items-center gap-4"
-          >
-            {[
-              { label: 'About', to: '/about' },
-              { label: 'Our Work', to: '/our-work' },
-              { label: 'Research', to: '/research' },
-              { label: 'Publications', to: '/publications' },
-              { label: 'News', to: '/news' },
-              { label: 'Contact', to: '/contact' },
-            ].map((link) => (
-              <Link
-                key={link.to}
-                to={link.to}
-                aria-current={isActive(link.to) ? 'page' : undefined}
-                className={`text-sm font-medium whitespace-nowrap py-1 border-b-2 transition-colors ${
-                  isActive(link.to)
-                    ? 'text-brand-green border-brand-green'
-                    : 'text-ink-muted border-transparent hover:text-brand-green'
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
+            {dropdowns.slice(3).map((group) => renderDropdown(group, 'w-52'))}
+
+            <Link
+              to="/events"
+              aria-current={isActive('/events') ? 'page' : undefined}
+              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
+                isActive('/events')
+                  ? 'text-brand-blue-dark border-brand-blue'
+                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+              }`}
+            >
+              Events
+            </Link>
+            <Link
+              to="/contact"
+              aria-current={isActive('/contact') ? 'page' : undefined}
+              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
+                isActive('/contact')
+                  ? 'text-brand-blue-dark border-brand-blue'
+                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+              }`}
+            >
+              Contact
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
+              to="/search"
+              aria-label="Search website"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-md border border-border-control text-ink hover:bg-surface-muted hover:text-brand-blue-dark transition-colors"
+            >
+              <Search className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <Link
               to="/contact?mode=partnership"
-              className="hidden sm:inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-secondary transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover transition-colors whitespace-nowrap"
             >
               Partner With Us
             </Link>
@@ -289,7 +320,7 @@ export function PublicLayout() {
               onClick={() => setMobileOpen((p) => !p)}
               aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileOpen}
-              className="xl:hidden inline-flex items-center justify-center w-11 h-11 rounded-md border border-border-control text-ink hover:bg-surface-muted cursor-pointer"
+              className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-md border border-border-control text-ink hover:bg-surface-muted cursor-pointer"
             >
               {mobileOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
             </button>
@@ -298,7 +329,7 @@ export function PublicLayout() {
 
         {/* Mobile / Tablet Drawer */}
         {mobileOpen && (
-          <div className="xl:hidden border-t border-border-hairline bg-surface max-h-[75vh] overflow-y-auto px-4 py-4">
+          <div className="lg:hidden border-t border-border-hairline bg-surface max-h-[75vh] overflow-y-auto px-4 py-4">
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
               <Link
                 to="/"
@@ -310,7 +341,7 @@ export function PublicLayout() {
                 <div key={group.label} className="pt-2">
                   <Link
                     to={group.to}
-                    className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-brand-green block"
+                    className="px-3 py-1.5 text-xs font-semibold text-brand-green block"
                   >
                     {group.label}
                   </Link>
@@ -328,7 +359,13 @@ export function PublicLayout() {
                 </div>
               ))}
               <div className="pt-2 border-t border-border-hairline mt-2 flex flex-col">
-                {[...flatLinks, { label: 'Contact', to: '/contact' }].map((link) => (
+                {[
+                  { label: 'Programs', to: '/programs' },
+                  { label: 'Events', to: '/events' },
+                  { label: 'Search', to: '/search' },
+                  { label: 'FAQ', to: '/faq' },
+                  { label: 'Contact', to: '/contact' },
+                ].map((link) => (
                   <Link
                     key={link.to}
                     to={link.to}
@@ -339,13 +376,13 @@ export function PublicLayout() {
                 ))}
                 <Link
                   to="/admin"
-                  className="px-3 py-2.5 rounded-md text-sm font-medium text-brand-blue hover:bg-brand-blue-tint"
+                  className="px-3 py-2.5 rounded-md text-sm font-medium text-brand-blue-dark hover:bg-brand-blue-tint"
                 >
                   Admin Portal
                 </Link>
                 <Link
                   to="/contact?mode=partnership"
-                  className="mt-3 inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-secondary"
+                  className="mt-3 inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover"
                 >
                   Partner With Us
                 </Link>
@@ -360,7 +397,8 @@ export function PublicLayout() {
       </main>
 
       {/* Comprehensive Institutional Footer */}
-      <footer className="bg-brand-navy text-white py-14 px-4 sm:px-6 border-t border-brand-navy-deep">
+      <BrandAccentBar />
+      <footer className="bg-ink text-white py-14 px-4 sm:px-6">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
@@ -393,8 +431,10 @@ export function PublicLayout() {
             </h2>
             <Link to="/research" className="text-white/85 hover:text-white hover:underline">Research Directory</Link>
             <Link to="/publications" className="text-white/85 hover:text-white hover:underline">Publications Library</Link>
-            <Link to="/news" className="text-white/85 hover:text-white hover:underline">News & Insights</Link>
+            <Link to="/news" className="text-white/85 hover:text-white hover:underline">News &amp; Insights</Link>
             <Link to="/events" className="text-white/85 hover:text-white hover:underline">Events</Link>
+            <Link to="/search" className="text-white/85 hover:text-white hover:underline">Search Archive</Link>
+            <Link to="/faq" className="text-white/85 hover:text-white hover:underline">FAQ</Link>
             <Link to="/admin" className="text-white/85 hover:text-white hover:underline">Administration Portal</Link>
           </div>
 
@@ -421,7 +461,7 @@ export function PublicLayout() {
             )}
             <Link
               to="/contact"
-              className="mt-3 inline-flex w-fit items-center justify-center px-4 py-2 rounded-md border border-white/30 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+              className="mt-3 inline-flex w-fit items-center justify-center px-4 py-2 rounded-md bg-brand-green text-xs font-semibold text-white hover:bg-brand-green-hover transition-colors"
             >
               Contact Us
             </Link>

@@ -37,19 +37,29 @@ create table if not exists public.user_roles (
   unique (user_id, role)
 );
 
--- Security-definer role helper
+-- Security-definer role helpers (fixed search_path & active-user check)
 create or replace function public.has_role(_user_id uuid, _role app_role)
-returns boolean language sql stable security definer as $$
+returns boolean language sql stable security definer
+set search_path = public, pg_temp as $$
   select exists (
-    select 1 from public.user_roles
-    where user_id = _user_id and role = _role
+    select 1
+    from public.user_roles ur
+    join public.profiles p on p.id = ur.user_id
+    where ur.user_id = _user_id
+      and ur.role = _role
+      and p.active = true
   );
 $$;
 
 create or replace function public.is_staff(_user_id uuid)
-returns boolean language sql stable security definer as $$
+returns boolean language sql stable security definer
+set search_path = public, pg_temp as $$
   select exists (
-    select 1 from public.user_roles where user_id = _user_id
+    select 1
+    from public.user_roles ur
+    join public.profiles p on p.id = ur.user_id
+    where ur.user_id = _user_id
+      and p.active = true
   );
 $$;
 
@@ -142,7 +152,7 @@ create table if not exists public.programs (
   image_alt text,
   start_date date,
   end_date date,
-  program_status text not null default 'active',
+  program_status text not null default 'active' check (program_status in ('active', 'planned', 'completed')),
   publish_status publish_status not null default 'draft',
   featured boolean not null default false,
   created_at timestamptz not null default now(),
@@ -181,7 +191,7 @@ create table if not exists public.events (
   event_time text not null default '',
   featured_image text,
   registration_info text not null default '',
-  event_status text not null default 'upcoming',
+  event_status text not null default 'upcoming' check (event_status in ('upcoming', 'past', 'cancelled')),
   publish_status publish_status not null default 'draft',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -192,22 +202,23 @@ create table if not exists public.gallery_items (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   media_type text not null check (media_type in ('image', 'video')),
-  url text not null,
+  url text not null check (url ~ '^(https://|/|data:image/)'),
   caption text not null default '',
   alt_text text not null default '',
   category text not null default 'General',
   sort_order integer not null default 0,
   status publish_status not null default 'draft',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists public.media_assets (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   file_name text not null,
-  mime_type text not null,
-  size_bytes bigint not null check (size_bytes <= 10485760),
-  url text not null,
+  mime_type text not null check (mime_type in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+  size_bytes bigint not null check (size_bytes > 0 and size_bytes <= 5242880),
+  url text not null check (url ~ '^(https://|/)'),
   category text not null default 'General',
   alt_text text not null default '',
   caption text not null default '',
@@ -231,13 +242,13 @@ create table if not exists public.team_members (
   updated_at timestamptz not null default now()
 );
 
--- 11. Contact Messages & Partnership Inquiries
+-- 11. Contact Messages & Partnership Inquiries (bounded lengths mitigate DoS)
 create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(),
-  sender_name text not null,
-  email text not null,
-  subject text not null,
-  message text not null,
+  sender_name text not null check (char_length(sender_name) between 2 and 120),
+  email text not null check (char_length(email) between 5 and 254),
+  subject text not null check (char_length(subject) between 3 and 200),
+  message text not null check (char_length(message) between 10 and 5000),
   is_read boolean not null default false,
   is_archived boolean not null default false,
   submitted_at timestamptz not null default now()
@@ -245,13 +256,13 @@ create table if not exists public.contact_messages (
 
 create table if not exists public.partnership_inquiries (
   id uuid primary key default gen_random_uuid(),
-  organization text not null,
-  contact_person text not null,
-  email text not null,
-  inquiry_type text not null,
-  message text not null,
-  status text not null default 'new',
-  internal_notes text not null default '',
+  organization text not null check (char_length(organization) between 2 and 160),
+  contact_person text not null check (char_length(contact_person) between 2 and 120),
+  email text not null check (char_length(email) between 5 and 254),
+  inquiry_type text not null check (inquiry_type in ('Academic Partnership', 'Policy Collaboration', 'Community Dialogue', 'Research Grant', 'Media & Press')),
+  message text not null check (char_length(message) between 10 and 5000),
+  status text not null default 'new' check (status in ('new', 'in_review', 'responded', 'archived')),
+  internal_notes text not null default '' check (char_length(internal_notes) <= 5000),
   submitted_at timestamptz not null default now()
 );
 
@@ -430,7 +441,10 @@ create policy "editors_manage_gallery" on public.gallery_items
   for all using (public.has_role(auth.uid(), 'super_admin') or public.has_role(auth.uid(), 'editor'))
   with check (public.has_role(auth.uid(), 'super_admin') or public.has_role(auth.uid(), 'editor'));
 create policy "staff_insert_media" on public.media_assets
-  for insert with check (public.is_staff(auth.uid()));
+  for insert with check (public.is_staff(auth.uid()) and uploaded_by = auth.uid());
+create policy "editors_update_media" on public.media_assets
+  for update using (public.has_role(auth.uid(), 'super_admin') or public.has_role(auth.uid(), 'editor'))
+  with check (public.has_role(auth.uid(), 'super_admin') or public.has_role(auth.uid(), 'editor'));
 create policy "editors_delete_media" on public.media_assets
   for delete using (public.has_role(auth.uid(), 'super_admin') or public.has_role(auth.uid(), 'editor'));
 create policy "editors_manage_team" on public.team_members
@@ -447,11 +461,32 @@ create policy "super_admin_settings" on public.site_settings
   for update using (public.has_role(auth.uid(), 'super_admin'))
   with check (public.has_role(auth.uid(), 'super_admin'));
 create policy "super_admin_audit_read" on public.audit_logs for select using (public.has_role(auth.uid(), 'super_admin'));
-create policy "staff_audit_insert" on public.audit_logs for insert with check (public.is_staff(auth.uid()));
+create policy "staff_audit_insert" on public.audit_logs
+  for insert with check (public.is_staff(auth.uid()) and actor_id = auth.uid());
 
--- Automatic updated_at maintenance trigger
+-- Prevent non-admin users from altering their own active flag or email
+create or replace function public.prevent_self_privilege_change()
+returns trigger language plpgsql
+set search_path = public, pg_temp as $$
+begin
+  if not public.has_role(auth.uid(), 'super_admin') then
+    if new.active is distinct from old.active or new.email is distinct from old.email then
+      raise exception 'Only a Super Administrator can modify account active status or email.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_profiles_guard_self on public.profiles;
+create trigger trg_profiles_guard_self
+  before update on public.profiles
+  for each row execute function public.prevent_self_privilege_change();
+
+-- Automatic updated_at maintenance trigger (pinned search_path)
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql
+set search_path = public, pg_temp as $$
 begin
   new.updated_at = now();
   return new;
@@ -462,7 +497,7 @@ do $$
 declare tbl text;
 begin
   foreach tbl in array array[
-    'profiles','pages','research_projects','publications','programs','news_articles','events','team_members','site_settings'
+    'profiles','pages','research_projects','publications','programs','news_articles','events','gallery_items','team_members','site_settings'
   ] loop
     execute format('drop trigger if exists trg_%I_updated_at on public.%I', tbl, tbl);
     execute format('create trigger trg_%I_updated_at before update on public.%I for each row execute function public.set_updated_at()', tbl, tbl);

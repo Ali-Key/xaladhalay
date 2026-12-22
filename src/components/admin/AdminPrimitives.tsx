@@ -8,7 +8,7 @@ export function StatusBadge({ status }: { status: PublishStatus | string }) {
   if (s === 'published' || s === 'active' || s === 'completed' || s === 'responded') {
     cls = 'bg-status-success-bg text-status-success border-brand-green/30';
   } else if (s === 'ongoing' || s === 'in_review' || s === 'upcoming' || s === 'new') {
-    cls = 'bg-status-info-bg text-status-info border-brand-blue/30';
+    cls = 'bg-status-info-bg text-status-info border-brand-blue-dark/25';
   } else if (s === 'draft' || s === 'planned') {
     cls = 'bg-status-warning-bg text-status-warning border-status-warning/30';
   } else if (s === 'archived' || s === 'cancelled') {

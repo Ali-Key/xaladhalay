@@ -2,39 +2,29 @@ import { Link, useParams } from 'react-router-dom';
 import { ASSETS } from '../../data/assets';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
+import { Breadcrumbs, type BreadcrumbItem } from '../../components/ui/InstitutionalUI';
 
 export function PageHero({
   breadcrumb,
   title,
   description,
 }: {
-  breadcrumb: Array<{ label: string; to?: string }>;
+  breadcrumb: BreadcrumbItem[];
   title: string;
   description: string;
 }) {
   return (
-    <section className="bg-surface border-b border-border-hairline py-10 lg:py-12 px-4 sm:px-6">
+    <section className="bg-surface-muted border-b border-border-hairline py-10 lg:py-12 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto flex flex-col gap-3">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-muted">
-          {breadcrumb.map((item, idx) => (
-            <span key={item.label} className="inline-flex items-center gap-2">
-              {idx > 0 && <span aria-hidden="true">/</span>}
-              {item.to ? (
-                <Link to={item.to} className="hover:text-brand-green">
-                  {item.label}
-                </Link>
-              ) : (
-                <span className="text-ink" aria-current="page">
-                  {item.label}
-                </span>
-              )}
-            </span>
-          ))}
-        </nav>
+        <Breadcrumbs items={breadcrumb} />
+        <div className="flex items-center gap-1" aria-hidden="true">
+          <span className="inline-block w-7 h-[2px] bg-brand-blue" />
+          <span className="inline-block w-4 h-[2px] bg-brand-green" />
+        </div>
         <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-ink leading-tight">
           {title}
         </h1>
-        <p className="text-base sm:text-lg text-ink-muted leading-relaxed max-w-prose">
+        <p className="text-base sm:text-lg text-ink-subtle leading-relaxed max-w-prose">
           {description}
         </p>
       </div>
@@ -79,7 +69,7 @@ export function AboutPage() {
       />
 
       {/* Sub-navigation */}
-      <div className="bg-surface-muted border-b border-border-hairline px-4 sm:px-6 py-3">
+      <div className="bg-surface border-b border-border-hairline px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const active = section === tab.key;
@@ -89,8 +79,8 @@ export function AboutPage() {
                 to={tab.to}
                 className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-brand-green text-white'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface'
+                    ? 'bg-brand-blue-dark text-white'
+                    : 'text-ink-subtle hover:text-ink hover:bg-surface-muted'
                 }`}
               >
                 {tab.label}
@@ -195,16 +185,16 @@ export function AboutPage() {
           <aside className="lg:col-span-4 flex flex-col gap-5">
             <div className="bg-surface border border-border-hairline rounded-md p-6 flex flex-col gap-3">
               <h3 className="font-headline text-xl font-semibold text-ink">Explore Further</h3>
-              <Link to="/our-work" className="text-sm font-medium text-brand-green hover:underline">
+              <Link to="/our-work" className="text-sm font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
                 Areas of Focus →
               </Link>
-              <Link to="/research" className="text-sm font-medium text-brand-green hover:underline">
+              <Link to="/research" className="text-sm font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
                 Research Directory →
               </Link>
-              <Link to="/publications" className="text-sm font-medium text-brand-green hover:underline">
+              <Link to="/publications" className="text-sm font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
                 Publications Library →
               </Link>
-              <Link to="/contact" className="text-sm font-medium text-brand-green hover:underline">
+              <Link to="/contact" className="text-sm font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
                 Contact & Partnerships →
               </Link>
             </div>

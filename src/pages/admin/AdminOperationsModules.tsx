@@ -12,12 +12,19 @@ import type {
 import { formatDateShort, generateId, slugify } from '../../utils/security';
 import { AdminModal, ConfirmDialog, StatusBadge } from '../../components/admin/AdminPrimitives';
 import { SafeImage } from '../../components/SafeImage';
+import { SearchInput, TableEmptyRow } from '../../components/ui/InstitutionalUI';
 
 /* ==================== PROGRAMS (/admin/programs) ==================== */
 export function AdminProgramsModule() {
   const { db, can, upsertProgram, deleteProgram } = usePlatform();
+  const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<ProgramRecord | null>(null);
   const [deleting, setDeleting] = useState<ProgramRecord | null>(null);
+
+  const filtered = db.programs.filter((p) => {
+    const q = query.trim().toLowerCase();
+    return !q || p.title.toLowerCase().includes(q) || p.summary.toLowerCase().includes(q);
+  });
 
   const startNew = () =>
     setEditing({
@@ -36,8 +43,9 @@ export function AdminProgramsModule() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex justify-end">
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold cursor-pointer">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search programs..." ariaLabel="Search programs" className="flex-1 max-w-xs" />
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <Plus className="w-4 h-4" /> New Program
         </button>
       </div>
@@ -52,7 +60,9 @@ export function AdminProgramsModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {db.programs.map((p) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={4} message="No programs match your search." />
+            ) : filtered.map((p) => (
               <tr key={p.id}>
                 <td className="px-4 py-3 font-medium text-ink">{p.title}</td>
                 <td className="px-4 py-3"><StatusBadge status={p.programStatus} /></td>
@@ -80,18 +90,18 @@ export function AdminProgramsModule() {
             className="flex flex-col gap-3 text-xs"
           >
             <label className="flex flex-col gap-1 font-semibold">Title *
-              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 font-semibold">Program Status
-                <select value={editing.programStatus} onChange={(e) => setEditing({ ...editing, programStatus: e.target.value as ProgramRecord['programStatus'] })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.programStatus} onChange={(e) => setEditing({ ...editing, programStatus: e.target.value as ProgramRecord['programStatus'] })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="active">Active</option>
                   <option value="planned">Planned</option>
                   <option value="completed">Completed</option>
                 </select>
               </label>
               <label className="flex flex-col gap-1 font-semibold">Publishing
-                <select value={editing.publishStatus} onChange={(e) => setEditing({ ...editing, publishStatus: e.target.value as PublishStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.publishStatus} onChange={(e) => setEditing({ ...editing, publishStatus: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="draft">Draft</option>
                   {can('publish_content') && <option value="published">Published</option>}
                   <option value="archived">Archived</option>
@@ -99,14 +109,14 @@ export function AdminProgramsModule() {
               </label>
             </div>
             <label className="flex flex-col gap-1 font-semibold">Summary *
-              <textarea required rows={2} value={editing.summary} onChange={(e) => setEditing({ ...editing, summary: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea required rows={2} value={editing.summary} onChange={(e) => setEditing({ ...editing, summary: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">Description
-              <textarea rows={3} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={3} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save</button>
             </div>
           </form>
         </AdminModal>
@@ -119,8 +129,14 @@ export function AdminProgramsModule() {
 /* ==================== EVENTS (/admin/events) ==================== */
 export function AdminEventsModule() {
   const { db, can, upsertEvent, deleteEvent } = usePlatform();
+  const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<EventRecord | null>(null);
   const [deleting, setDeleting] = useState<EventRecord | null>(null);
+
+  const filtered = db.events.filter((ev) => {
+    const q = query.trim().toLowerCase();
+    return !q || ev.title.toLowerCase().includes(q) || ev.venue.toLowerCase().includes(q);
+  });
 
   const startNew = () =>
     setEditing({
@@ -133,15 +149,16 @@ export function AdminEventsModule() {
       time: '09:00 – 13:00 EAT',
       registrationInfo: 'Contact info@xaladhalay.so',
       eventStatus: 'upcoming',
-      publishStatus: 'published',
+      publishStatus: 'draft',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex justify-end">
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold cursor-pointer">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search events..." ariaLabel="Search events" className="flex-1 max-w-xs" />
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Schedule Event
         </button>
       </div>
@@ -156,7 +173,9 @@ export function AdminEventsModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {db.events.map((ev) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={4} message="No events match your search." />
+            ) : filtered.map((ev) => (
               <tr key={ev.id}>
                 <td className="px-4 py-3 font-medium text-ink">{ev.title}</td>
                 <td className="px-4 py-3 text-ink-muted tabular-nums">{formatDateShort(ev.date)} · {ev.venue}</td>
@@ -178,25 +197,42 @@ export function AdminEventsModule() {
         <AdminModal title={editing.title ? 'Edit Event' : 'Schedule Event'} onClose={() => setEditing(null)}>
           <form onSubmit={(e) => { e.preventDefault(); if (upsertEvent({ ...editing, slug: editing.slug || slugify(editing.title) })) setEditing(null); }} className="flex flex-col gap-3 text-xs">
             <label className="flex flex-col gap-1 font-semibold">Event Title *
-              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 font-semibold">Date
-                <input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">Time
-                <input value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
             </div>
             <label className="flex flex-col gap-1 font-semibold">Venue
-              <input value={editing.venue} onChange={(e) => setEditing({ ...editing, venue: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input value={editing.venue} onChange={(e) => setEditing({ ...editing, venue: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 font-semibold">Event Status
+                <select value={editing.eventStatus} onChange={(e) => setEditing({ ...editing, eventStatus: e.target.value as EventRecord['eventStatus'] })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
+                  <option value="upcoming">Upcoming</option>
+                  <option value="past">Past</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 font-semibold">Publishing
+                <select value={editing.publishStatus} onChange={(e) => setEditing({ ...editing, publishStatus: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
+                  <option value="draft">Draft</option>
+                  <option value="in_review">In Review</option>
+                  {can('publish_content') && <option value="published">Published</option>}
+                  <option value="archived">Archived</option>
+                </select>
+              </label>
+            </div>
             <label className="flex flex-col gap-1 font-semibold">Description *
-              <textarea required rows={3} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea required rows={3} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save Event</button>
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-control font-semibold cursor-pointer">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Event</button>
             </div>
           </form>
         </AdminModal>
@@ -210,6 +246,7 @@ export function AdminEventsModule() {
 export function AdminGalleryModule() {
   const { db, can, upsertGalleryItem, deleteGalleryItem } = usePlatform();
   const [editing, setEditing] = useState<GalleryItem | null>(null);
+  const [deleting, setDeleting] = useState<GalleryItem | null>(null);
 
   const startNew = () =>
     setEditing({
@@ -221,14 +258,14 @@ export function AdminGalleryModule() {
       altText: '',
       category: 'Dialogue',
       sortOrder: db.galleryItems.length + 1,
-      status: 'published',
+      status: 'draft',
       createdAt: new Date().toISOString(),
     });
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex justify-end">
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Add Gallery Item
         </button>
       </div>
@@ -250,7 +287,7 @@ export function AdminGalleryModule() {
               <div className="flex justify-end gap-1.5 pt-2 border-t border-border-hairline">
                 <button type="button" onClick={() => setEditing({ ...item })} className="p-1.5 rounded border border-border-hairline text-ink-muted cursor-pointer" aria-label={`Edit ${item.title}`}><Pencil className="w-3.5 h-3.5" /></button>
                 {can('delete_content') && (
-                  <button type="button" onClick={() => deleteGalleryItem(item.id)} className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer" aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={() => setDeleting(item)} className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer" aria-label={`Delete ${item.title}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" /></button>
                 )}
               </div>
             </div>
@@ -261,23 +298,42 @@ export function AdminGalleryModule() {
         <AdminModal title={editing.title ? 'Edit Gallery Item' : 'Add Gallery Item'} onClose={() => setEditing(null)}>
           <form onSubmit={(e) => { e.preventDefault(); if (upsertGalleryItem(editing)) setEditing(null); }} className="flex flex-col gap-3 text-xs">
             <label className="flex flex-col gap-1 font-semibold">Title *
-              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">Image URL (or pick from Media Library)
-              <input required value={editing.url} onChange={(e) => setEditing({ ...editing, url: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.url} onChange={(e) => setEditing({ ...editing, url: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">Alt Text *
-              <input required value={editing.altText} onChange={(e) => setEditing({ ...editing, altText: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.altText} onChange={(e) => setEditing({ ...editing, altText: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
+            </label>
+            <label className="flex flex-col gap-1 font-semibold">Status
+              <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
+                <option value="draft">Draft</option>
+                <option value="in_review">In Review</option>
+                {can('publish_content') && <option value="published">Published</option>}
+                <option value="archived">Archived</option>
+              </select>
             </label>
             <label className="flex flex-col gap-1 font-semibold">Caption
-              <textarea rows={2} value={editing.caption} onChange={(e) => setEditing({ ...editing, caption: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={2} value={editing.caption} onChange={(e) => setEditing({ ...editing, caption: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save Item</button>
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-control font-semibold cursor-pointer">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Item</button>
             </div>
           </form>
         </AdminModal>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete Gallery Item"
+          message={`Permanently delete "${deleting.title}" from the gallery?`}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            deleteGalleryItem(deleting.id);
+            setDeleting(null);
+          }}
+        />
       )}
     </div>
   );
@@ -286,7 +342,14 @@ export function AdminGalleryModule() {
 /* ==================== TEAM MEMBERS (/admin/team) ==================== */
 export function AdminTeamModule() {
   const { db, can, upsertTeamMember, deleteTeamMember } = usePlatform();
+  const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<TeamMember | null>(null);
+  const [deleting, setDeleting] = useState<TeamMember | null>(null);
+
+  const filtered = db.teamMembers.filter((m) => {
+    const q = query.trim().toLowerCase();
+    return !q || m.name.toLowerCase().includes(q) || m.position.toLowerCase().includes(q) || m.unit.toLowerCase().includes(q);
+  });
 
   const startNew = () =>
     setEditing({
@@ -305,10 +368,13 @@ export function AdminTeamModule() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-ink-muted">
-          Only <strong>published</strong> profiles appear on the public website.
-        </p>
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold cursor-pointer">
+        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search team members..." ariaLabel="Search team members" className="flex-1 max-w-xs" />
+          <p className="text-xs text-ink-muted">
+            Only <strong>published</strong> profiles appear publicly.
+          </p>
+        </div>
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Add Profile
         </button>
       </div>
@@ -323,7 +389,9 @@ export function AdminTeamModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {db.teamMembers.map((m) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={4} message="No team profiles match your search." />
+            ) : filtered.map((m) => (
               <tr key={m.id}>
                 <td className="px-4 py-3 font-medium text-ink">{m.name}</td>
                 <td className="px-4 py-3 text-ink-muted">{m.position}</td>
@@ -332,7 +400,7 @@ export function AdminTeamModule() {
                   <div className="inline-flex gap-1.5">
                     <button type="button" onClick={() => setEditing({ ...m })} className="p-1.5 rounded border border-border-hairline text-ink-muted cursor-pointer" aria-label={`Edit ${m.name}`}><Pencil className="w-3.5 h-3.5" /></button>
                     {can('delete_content') && (
-                      <button type="button" onClick={() => deleteTeamMember(m.id)} className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer" aria-label={`Delete ${m.name}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => setDeleting(m)} className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer" aria-label={`Delete ${m.name}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" /></button>
                     )}
                   </div>
                 </td>
@@ -345,14 +413,14 @@ export function AdminTeamModule() {
         <AdminModal title={editing.name ? 'Edit Team Profile' : 'Add Team Profile'} onClose={() => setEditing(null)}>
           <form onSubmit={(e) => { e.preventDefault(); if (upsertTeamMember({ ...editing, slug: editing.slug || slugify(editing.name) })) setEditing(null); }} className="flex flex-col gap-3 text-xs">
             <label className="flex flex-col gap-1 font-semibold">Name *
-              <input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 font-semibold">Position *
-                <input required value={editing.position} onChange={(e) => setEditing({ ...editing, position: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input required value={editing.position} onChange={(e) => setEditing({ ...editing, position: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">Status
-                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="draft">Draft</option>
                   <option value="in_review">In Review</option>
                   {can('publish_content') && <option value="published">Published</option>}
@@ -360,14 +428,25 @@ export function AdminTeamModule() {
               </label>
             </div>
             <label className="flex flex-col gap-1 font-semibold">Biography *
-              <textarea required rows={3} value={editing.biography} onChange={(e) => setEditing({ ...editing, biography: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea required rows={3} value={editing.biography} onChange={(e) => setEditing({ ...editing, biography: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save Profile</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Profile</button>
             </div>
           </form>
         </AdminModal>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete Team Profile"
+          message={`Permanently delete "${deleting.name}"?`}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            deleteTeamMember(deleting.id);
+            setDeleting(null);
+          }}
+        />
       )}
     </div>
   );
@@ -375,7 +454,8 @@ export function AdminTeamModule() {
 
 /* ==================== CONTACT MESSAGES (/admin/messages) ==================== */
 export function AdminMessagesModule() {
-  const { db, updateContactMessage, deleteContactMessage } = usePlatform();
+  const { db, can, updateContactMessage, deleteContactMessage } = usePlatform();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -385,12 +465,12 @@ export function AdminMessagesModule() {
         </div>
       ) : (
         db.contactMessages.map((msg) => (
-          <div key={msg.id} className={`bg-surface border rounded-lg p-5 flex flex-col gap-3 ${msg.read ? 'border-border-hairline' : 'border-brand-blue/50'}`}>
+          <div key={msg.id} className={`bg-surface border rounded-lg p-5 flex flex-col gap-3 ${msg.read ? 'border-border-hairline' : 'border-brand-blue'}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-ink">
-                  {msg.subject}{' '}
-                  {!msg.read && <span className="ml-2 text-brand-blue">(Unread)</span>}
+                  {msg.subject}
+                  {!msg.read && <span className="ml-2 text-brand-blue-dark">(Unread)</span>}
                 </p>
                 <p className="text-xs text-ink-muted mt-0.5">
                   {msg.senderName} · {msg.email} · <span className="tabular-nums">{formatDateShort(msg.submittedAt)}</span>
@@ -411,19 +491,32 @@ export function AdminMessagesModule() {
                 >
                   <Archive className="w-3 h-3" /> {msg.archived ? 'Unarchive' : 'Archive'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => deleteContactMessage(msg.id)}
-                  className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer"
-                  aria-label="Delete message"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {can('delete_content') && (
+                  <button
+                    type="button"
+                    onClick={() => setDeletingId(msg.id)}
+                    className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer"
+                    aria-label={`Delete message from ${msg.senderName}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
             <p className="text-sm text-ink-muted leading-relaxed">{msg.message}</p>
           </div>
         ))
+      )}
+      {deletingId && (
+        <ConfirmDialog
+          title="Delete Contact Message"
+          message="Permanently remove this contact message? This action is recorded in the audit log."
+          onCancel={() => setDeletingId(null)}
+          onConfirm={() => {
+            deleteContactMessage(deletingId);
+            setDeletingId(null);
+          }}
+        />
       )}
     </div>
   );
@@ -431,7 +524,8 @@ export function AdminMessagesModule() {
 
 /* ==================== PARTNERSHIP INQUIRIES (/admin/inquiries) ==================== */
 export function AdminInquiriesModule() {
-  const { db, updateInquiry, deleteInquiry } = usePlatform();
+  const { db, can, updateInquiry, deleteInquiry } = usePlatform();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -450,23 +544,26 @@ export function AdminInquiriesModule() {
               </div>
               <div className="flex items-center gap-2">
                 <select
+                  aria-label={`Status for ${inq.organization}`}
                   value={inq.status}
                   onChange={(e) => updateInquiry(inq.id, { status: e.target.value as PartnershipInquiry['status'] })}
-                  className="rounded-md border border-border-hairline px-2.5 py-1 text-xs bg-surface font-medium"
+                  className="rounded-md border border-border-control px-2.5 py-1 text-xs bg-surface font-medium"
                 >
                   <option value="new">New</option>
                   <option value="in_review">In Review</option>
                   <option value="responded">Responded</option>
                   <option value="archived">Archived</option>
                 </select>
-                <button
-                  type="button"
-                  onClick={() => deleteInquiry(inq.id)}
-                  className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer"
-                  aria-label="Delete inquiry"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {can('delete_content') && (
+                  <button
+                    type="button"
+                    onClick={() => setDeletingId(inq.id)}
+                    className="p-1.5 rounded border border-border-hairline text-status-danger cursor-pointer"
+                    aria-label={`Delete inquiry from ${inq.organization}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
             <p className="text-sm text-ink-muted leading-relaxed">{inq.message}</p>
@@ -476,11 +573,22 @@ export function AdminInquiriesModule() {
                 defaultValue={inq.internalNotes}
                 onBlur={(e) => updateInquiry(inq.id, { internalNotes: e.target.value })}
                 placeholder="Add internal review note (auto-saves on blur)..."
-                className="rounded-md border border-border-hairline px-3 py-1.5 text-xs font-normal text-ink"
+                className="rounded-md border border-border-control px-3 py-1.5 text-xs font-normal text-ink"
               />
             </label>
           </div>
         ))
+      )}
+      {deletingId && (
+        <ConfirmDialog
+          title="Delete Partnership Inquiry"
+          message="Permanently remove this partnership inquiry? This action is recorded in the audit log."
+          onCancel={() => setDeletingId(null)}
+          onConfirm={() => {
+            deleteInquiry(deletingId);
+            setDeletingId(null);
+          }}
+        />
       )}
     </div>
   );

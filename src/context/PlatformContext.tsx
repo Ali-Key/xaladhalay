@@ -30,6 +30,7 @@ import {
   generateId,
   generateSalt,
   hashPassword,
+  isSafeUrl,
   verifyPassword,
 } from '../utils/security';
 
@@ -174,6 +175,10 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<PlatformDatabase>(loadDatabase);
   const [currentUser, setCurrentUser] = useState<SafeUser | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [loginAttempts, setLoginAttempts] = useState<{ count: number; lockUntil: number }>({
+    count: 0,
+    lockUntil: 0,
+  });
 
   useEffect(() => {
     const persist = () => {
@@ -270,8 +275,15 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'An administrator account has already been configured.' };
       }
       const normalizedEmail = email.trim().toLowerCase();
-      if (password.length < 8) {
-        return { ok: false, error: 'Password must be at least 8 characters long.' };
+      const trimmedName = fullName.trim();
+      if (trimmedName.length < 2 || trimmedName.length > 120) {
+        return { ok: false, error: 'Full name must be between 2 and 120 characters.' };
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+        return { ok: false, error: 'Please enter a valid email address.' };
+      }
+      if (password.length < 8 || password.length > 128) {
+        return { ok: false, error: 'Password must be between 8 and 128 characters long.' };
       }
       const salt = generateSalt();
       const hash = await hashPassword(password, salt);
@@ -310,18 +322,35 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
+      if (loginAttempts.lockUntil > Date.now()) {
+        const secs = Math.ceil((loginAttempts.lockUntil - Date.now()) / 1000);
+        return {
+          ok: false,
+          error: `Too many failed sign-in attempts. Please wait ${secs}s before trying again.`,
+        };
+      }
+      if (password.length > 128) {
+        return { ok: false, error: 'Invalid email address or password.' };
+      }
       const normalizedEmail = email.trim().toLowerCase();
       const found = db.profiles.find((p) => p.email.toLowerCase() === normalizedEmail);
-      if (!found) {
+      // Perform PBKDF2 derivation even when account is absent to equalize response timing
+      const dummySalt = '00000000000000000000000000000000';
+      const dummyHash = '0'.repeat(64);
+      const valid = found
+        ? await verifyPassword(password, found.passwordSalt, found.passwordHash)
+        : await verifyPassword(password, dummySalt, dummyHash);
+      // Generic message prevents account enumeration (existence & active status)
+      if (!found || !valid || !found.active) {
+        setLoginAttempts((prev) => {
+          const next = prev.count + 1;
+          return next >= 5
+            ? { count: 0, lockUntil: Date.now() + 60_000 }
+            : { count: next, lockUntil: 0 };
+        });
         return { ok: false, error: 'Invalid email address or password.' };
       }
-      if (!found.active) {
-        return { ok: false, error: 'This administrator account has been deactivated.' };
-      }
-      const valid = await verifyPassword(password, found.passwordSalt, found.passwordHash);
-      if (!valid) {
-        return { ok: false, error: 'Invalid email address or password.' };
-      }
+      setLoginAttempts({ count: 0, lockUntil: 0 });
       const now = new Date().toISOString();
       const updatedProfile = { ...found, lastLoginAt: now };
       const safe = toSafeUser(updatedProfile);
@@ -334,7 +363,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       notify('Welcome back', `Signed in as ${safe.fullName}.`);
       return { ok: true };
     },
-    [appendAudit, db.profiles, notify]
+    [appendAudit, db.profiles, loginAttempts.lockUntil, notify]
   );
 
   const logout = useCallback(() => {
@@ -356,9 +385,13 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const submitContactMessage = useCallback(
     (msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>) => {
+      // Explicit allowlist & length clamp (prevents mass assignment & storage abuse)
       const entry: ContactMessage = {
-        ...msg,
         id: generateId('msg'),
+        senderName: String(msg.senderName ?? '').trim().slice(0, 120),
+        email: String(msg.email ?? '').trim().toLowerCase().slice(0, 254),
+        subject: String(msg.subject ?? '').trim().slice(0, 200),
+        message: String(msg.message ?? '').trim().slice(0, 5000),
         read: false,
         archived: false,
         submittedAt: new Date().toISOString(),
@@ -383,9 +416,14 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     (
       inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>
     ) => {
+      // Explicit allowlist & length clamp (prevents mass assignment & storage abuse)
       const entry: PartnershipInquiry = {
-        ...inq,
         id: generateId('inq'),
+        organization: String(inq.organization ?? '').trim().slice(0, 160),
+        contactPerson: String(inq.contactPerson ?? '').trim().slice(0, 120),
+        email: String(inq.email ?? '').trim().toLowerCase().slice(0, 254),
+        inquiryType: inq.inquiryType,
+        message: String(inq.message ?? '').trim().slice(0, 5000),
         submittedAt: new Date().toISOString(),
         status: 'new',
         internalNotes: '',
@@ -660,7 +698,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const upsertEvent = useCallback(
     (item: EventRecord) => {
       if (!guardPermission('manage_content', 'edit events')) return false;
-      const record = { ...item, updatedAt: new Date().toISOString() };
+      const effectivePublish =
+        item.publishStatus === 'published' && !can('publish_content')
+          ? 'in_review'
+          : item.publishStatus;
+      const record = { ...item, publishStatus: effectivePublish, updatedAt: new Date().toISOString() };
       setDb((prev) => {
         const exists = prev.events.some((e) => e.id === record.id);
         return {
@@ -670,17 +712,17 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             : [record, ...prev.events],
           auditLogs: appendAudit(
             prev,
-            exists ? 'update' : 'create',
+            effectivePublish === 'published' ? 'publish' : exists ? 'update' : 'create',
             'event',
-            `${exists ? 'Updated' : 'Created'} event "${record.title}"`,
+            `${exists ? 'Updated' : 'Created'} event "${record.title}" (${effectivePublish})`,
             record.id
           ),
         };
       });
-      notify('Event saved', `"${record.title}" saved.`);
+      notify('Event saved', `"${record.title}" saved as ${effectivePublish.replace('_', ' ')}.`);
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [appendAudit, can, guardPermission, notify]
   );
 
   const deleteEvent = useCallback(
@@ -703,26 +745,33 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const upsertGalleryItem = useCallback(
     (item: GalleryItem) => {
       if (!guardPermission('manage_content', 'manage gallery items')) return false;
+      if (!isSafeUrl(item.url)) {
+        notify('Invalid media URL', 'Please provide a valid https://, root-relative, or image data URL.', 'error');
+        return false;
+      }
+      const effectiveStatus =
+        item.status === 'published' && !can('publish_content') ? 'in_review' : item.status;
+      const record = { ...item, status: effectiveStatus };
       setDb((prev) => {
-        const exists = prev.galleryItems.some((g) => g.id === item.id);
+        const exists = prev.galleryItems.some((g) => g.id === record.id);
         return {
           ...prev,
           galleryItems: exists
-            ? prev.galleryItems.map((g) => (g.id === item.id ? item : g))
-            : [item, ...prev.galleryItems],
+            ? prev.galleryItems.map((g) => (g.id === record.id ? record : g))
+            : [record, ...prev.galleryItems],
           auditLogs: appendAudit(
             prev,
-            exists ? 'update' : 'create',
+            effectiveStatus === 'published' ? 'publish' : exists ? 'update' : 'create',
             'gallery_item',
-            `${exists ? 'Updated' : 'Added'} gallery item "${item.title}"`,
-            item.id
+            `${exists ? 'Updated' : 'Added'} gallery item "${record.title}" (${effectiveStatus})`,
+            record.id
           ),
         };
       });
-      notify('Gallery updated', `"${item.title}" saved.`);
+      notify('Gallery updated', `"${record.title}" saved as ${effectiveStatus.replace('_', ' ')}.`);
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [appendAudit, can, guardPermission, notify]
   );
 
   const deleteGalleryItem = useCallback(
@@ -844,7 +893,13 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => ({
         ...prev,
         contactMessages: prev.contactMessages.map((m) =>
-          m.id === id ? { ...m, ...patch } : m
+          m.id === id
+            ? {
+                ...m,
+                ...(typeof patch.read === 'boolean' ? { read: patch.read } : {}),
+                ...(typeof patch.archived === 'boolean' ? { archived: patch.archived } : {}),
+              }
+            : m
         ),
         auditLogs: appendAudit(prev, 'update', 'contact_message', `Updated message ${id}`, id),
       }));
@@ -855,7 +910,12 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const deleteContactMessage = useCallback(
     (id: string) => {
-      if (!guardPermission('manage_inquiries', 'delete contact messages')) return false;
+      if (
+        !guardPermission('manage_inquiries', 'delete contact messages') ||
+        !guardPermission('delete_content', 'delete contact messages')
+      ) {
+        return false;
+      }
       setDb((prev) => ({
         ...prev,
         contactMessages: prev.contactMessages.filter((m) => m.id !== id),
@@ -870,10 +930,26 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const updateInquiry = useCallback(
     (id: string, patch: Partial<PartnershipInquiry>) => {
       if (!guardPermission('manage_inquiries', 'manage partnership inquiries')) return false;
+      const allowedStatuses: Array<PartnershipInquiry['status']> = [
+        'new',
+        'in_review',
+        'responded',
+        'archived',
+      ];
       setDb((prev) => ({
         ...prev,
         partnershipInquiries: prev.partnershipInquiries.map((i) =>
-          i.id === id ? { ...i, ...patch } : i
+          i.id === id
+            ? {
+                ...i,
+                ...(patch.status && allowedStatuses.includes(patch.status)
+                  ? { status: patch.status }
+                  : {}),
+                ...(typeof patch.internalNotes === 'string'
+                  ? { internalNotes: patch.internalNotes.slice(0, 5000) }
+                  : {}),
+              }
+            : i
         ),
         auditLogs: appendAudit(prev, 'update', 'partnership_inquiry', `Updated inquiry ${id}`, id),
       }));
@@ -885,7 +961,12 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
 
   const deleteInquiry = useCallback(
     (id: string) => {
-      if (!guardPermission('manage_inquiries', 'delete partnership inquiries')) return false;
+      if (
+        !guardPermission('manage_inquiries', 'delete partnership inquiries') ||
+        !guardPermission('delete_content', 'delete partnership inquiries')
+      ) {
+        return false;
+      }
       setDb((prev) => ({
         ...prev,
         partnershipInquiries: prev.partnershipInquiries.filter((i) => i.id !== id),
@@ -908,21 +989,30 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       if (!guardPermission('manage_users', 'create staff accounts')) {
         return { ok: false, error: 'Insufficient permissions.' };
       }
+      const trimmedName = input.fullName.trim();
       const email = input.email.trim().toLowerCase();
+      if (trimmedName.length < 2 || trimmedName.length > 120) {
+        return { ok: false, error: 'Full name must be between 2 and 120 characters.' };
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+        return { ok: false, error: 'Please enter a valid email address.' };
+      }
       if (db.profiles.some((p) => p.email.toLowerCase() === email)) {
         return { ok: false, error: 'An account with this email already exists.' };
       }
-      if (input.password.length < 8) {
-        return { ok: false, error: 'Password must be at least 8 characters.' };
+      if (input.password.length < 8 || input.password.length > 128) {
+        return { ok: false, error: 'Password must be between 8 and 128 characters.' };
       }
+      const allowedRoles: UserRole[] = ['super_admin', 'editor', 'contributor'];
+      const role = allowedRoles.includes(input.role) ? input.role : 'contributor';
       const salt = generateSalt();
       const hash = await hashPassword(input.password, salt);
       const profile: Profile = {
         id: generateId('usr'),
-        fullName: input.fullName.trim(),
+        fullName: trimmedName,
         email,
-        title: input.title.trim() || input.role.replace('_', ' '),
-        role: input.role,
+        title: input.title.trim().slice(0, 100) || role.replace('_', ' '),
+        role,
         active: true,
         passwordSalt: salt,
         passwordHash: hash,
@@ -948,6 +1038,22 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const updateUserRole = useCallback(
     (id: string, role: UserRole, active: boolean) => {
       if (!guardPermission('manage_users', 'modify user roles')) return false;
+      if (currentUser?.id === id && (role !== 'super_admin' || !active)) {
+        notify('Action blocked', 'You cannot demote or deactivate your own administrator account.', 'error');
+        return false;
+      }
+      const target = db.profiles.find((p) => p.id === id);
+      if (!target) return false;
+      const activeSuperAdmins = db.profiles.filter((p) => p.role === 'super_admin' && p.active);
+      if (
+        target.role === 'super_admin' &&
+        target.active &&
+        (role !== 'super_admin' || !active) &&
+        activeSuperAdmins.length <= 1
+      ) {
+        notify('Action blocked', 'At least one active Super Administrator account must remain.', 'error');
+        return false;
+      }
       setDb((prev) => ({
         ...prev,
         profiles: prev.profiles.map((p) => (p.id === id ? { ...p, role, active } : p)),
@@ -962,15 +1068,38 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       notify('Permissions updated');
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [appendAudit, currentUser?.id, db.profiles, guardPermission, notify]
   );
 
   const updateSiteSettings = useCallback(
     (settings: SiteSettings) => {
       if (!guardPermission('manage_settings', 'update site settings')) return false;
+      if (settings.website && !isSafeUrl(settings.website)) {
+        notify('Invalid website URL', 'Website URL must start with https:// or http://.', 'error');
+        return false;
+      }
+      if (settings.socialLinks?.facebook && !isSafeUrl(settings.socialLinks.facebook)) {
+        notify('Invalid Facebook URL', 'Social URL must start with https:// or http://.', 'error');
+        return false;
+      }
       setDb((prev) => ({
         ...prev,
-        siteSettings: { ...settings, updatedAt: new Date().toISOString() },
+        siteSettings: {
+          ...prev.siteSettings,
+          institutionName: settings.institutionName.trim().slice(0, 160),
+          shortName: settings.shortName.trim().slice(0, 80),
+          tagline: settings.tagline.trim().slice(0, 160),
+          location: settings.location.trim().slice(0, 120),
+          email: settings.email.trim().slice(0, 254),
+          phone: settings.phone.trim().slice(0, 40),
+          website: settings.website.trim().slice(0, 254),
+          footerDescription: settings.footerDescription.trim().slice(0, 500),
+          socialLinks: {
+            ...prev.siteSettings.socialLinks,
+            facebook: settings.socialLinks?.facebook?.trim().slice(0, 300) ?? '',
+          },
+          updatedAt: new Date().toISOString(),
+        },
         auditLogs: appendAudit(prev, 'settings_update', 'site_settings', 'Updated institutional site settings'),
       }));
       notify('Settings saved', 'Public website branding and contact details updated.');
@@ -1091,7 +1220,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
               t.tone === 'error'
                 ? 'border-status-danger/40 text-status-danger'
                 : t.tone === 'info'
-                ? 'border-brand-blue/30 text-brand-navy'
+                ? 'border-brand-blue/50 text-brand-blue-dark'
                 : 'border-brand-green/35 text-ink'
             }`}
           >

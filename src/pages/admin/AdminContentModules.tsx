@@ -17,6 +17,7 @@ import {
   validateUploadFile,
 } from '../../utils/security';
 import { AdminModal, ConfirmDialog, StatusBadge } from '../../components/admin/AdminPrimitives';
+import { SearchInput, TableEmptyRow } from '../../components/ui/InstitutionalUI';
 
 /* ==================== WEBSITE PAGES (/admin/pages) ==================== */
 export function AdminPagesModule() {
@@ -75,7 +76,7 @@ export function AdminPagesModule() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-md border border-border-hairline bg-surface px-3 py-2 text-xs"
+            className="rounded-md border border-border-control bg-surface px-3 py-2 text-xs"
           >
             <option value="all">All Statuses</option>
             <option value="published">Published</option>
@@ -87,7 +88,7 @@ export function AdminPagesModule() {
         <button
           type="button"
           onClick={startNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-secondary cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Create Page
         </button>
@@ -105,7 +106,9 @@ export function AdminPagesModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {filtered.map((p) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={5} message="No pages match the current search or status filter." />
+            ) : filtered.map((p) => (
               <tr key={p.id} className="hover:bg-surface-subtle/60">
                 <td className="px-4 py-3 font-medium text-ink">{p.title}</td>
                 <td className="px-4 py-3 font-mono text-ink-muted">/{p.slug}</td>
@@ -135,29 +138,29 @@ export function AdminPagesModule() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 font-semibold">
                 Page Title *
-                <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Slug
-                <input value={editing.slug} onChange={(e) => setEditing({ ...editing, slug: e.target.value })} placeholder="auto-generated" className="rounded-md border border-border-hairline px-3 py-2 font-mono font-normal" />
+                <input value={editing.slug} onChange={(e) => setEditing({ ...editing, slug: e.target.value })} placeholder="auto-generated" className="rounded-md border border-border-control px-3 py-2 font-mono font-normal" />
               </label>
             </div>
             <label className="flex flex-col gap-1 font-semibold">
               Short Description
-              <input value={editing.shortDescription} onChange={(e) => setEditing({ ...editing, shortDescription: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input value={editing.shortDescription} onChange={(e) => setEditing({ ...editing, shortDescription: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">
               Main Content
-              <textarea rows={5} value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={5} value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 font-semibold">
                 SEO Title
-                <input value={editing.seoTitle} onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input value={editing.seoTitle} onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Status
-                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="draft">Draft</option>
                   <option value="in_review">In Review</option>
                   {can('publish_content') && <option value="published">Published</option>}
@@ -167,11 +170,11 @@ export function AdminPagesModule() {
             </div>
             <label className="flex flex-col gap-1 font-semibold">
               Meta Description
-              <input value={editing.metaDescription} onChange={(e) => setEditing({ ...editing, metaDescription: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input value={editing.metaDescription} onChange={(e) => setEditing({ ...editing, metaDescription: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-secondary cursor-pointer">Save Page</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Page</button>
             </div>
           </form>
         </AdminModal>
@@ -196,20 +199,23 @@ export function AdminPagesModule() {
 export function AdminResearchModule() {
   const { db, can, upsertResearch, deleteResearch } = usePlatform();
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [editing, setEditing] = useState<ResearchProject | null>(null);
   const [objectivesText, setObjectivesText] = useState('');
   const [deleting, setDeleting] = useState<ResearchProject | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return db.researchProjects.filter(
-      (r) =>
+    return db.researchProjects.filter((r) => {
+      const mQ =
         !q ||
         r.title.toLowerCase().includes(q) ||
         r.region.toLowerCase().includes(q) ||
-        r.categoryName.toLowerCase().includes(q)
-    );
-  }, [db.researchProjects, query]);
+        r.categoryName.toLowerCase().includes(q);
+      const mS = statusFilter === 'all' || r.publishStatus === statusFilter;
+      return mQ && mS;
+    });
+  }, [db.researchProjects, query, statusFilter]);
 
   const startNew = () => {
     setObjectivesText('');
@@ -259,19 +265,31 @@ export function AdminResearchModule() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-xs">
-          <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-2.5 pointer-events-none" />
-          <input
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+          <SearchInput
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="Search research projects..."
-            className="w-full rounded-md border border-border-hairline bg-surface pl-9 pr-3 py-2 text-xs"
+            ariaLabel="Search research projects"
+            className="flex-1 max-w-xs"
           />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter research by publishing status"
+            className="rounded-md border border-border-control bg-surface px-3 py-2 text-xs"
+          >
+            <option value="all">All Statuses</option>
+            <option value="published">Published</option>
+            <option value="in_review">In Review</option>
+            <option value="draft">Draft</option>
+            <option value="archived">Archived</option>
+          </select>
         </div>
         <button
           type="button"
           onClick={startNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-secondary cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer"
         >
           <Plus className="w-4 h-4" /> New Research Project
         </button>
@@ -289,7 +307,9 @@ export function AdminResearchModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {filtered.map((item) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={5} message="No research projects match the current filter." />
+            ) : filtered.map((item) => (
               <tr key={item.id} className="hover:bg-surface-subtle/60">
                 <td className="px-4 py-3">
                   <p className="font-medium text-ink">{item.title}</p>
@@ -321,25 +341,25 @@ export function AdminResearchModule() {
           <form onSubmit={handleSave} className="flex flex-col gap-4 text-xs">
             <label className="flex flex-col gap-1 font-semibold">
               Title *
-              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="flex flex-col gap-1 font-semibold">
                 Category
-                <select value={editing.categoryId} onChange={(e) => setEditing({ ...editing, categoryId: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.categoryId} onChange={(e) => setEditing({ ...editing, categoryId: e.target.value })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   {db.researchCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Project Status
-                <select value={editing.projectStatus} onChange={(e) => setEditing({ ...editing, projectStatus: e.target.value as ResearchStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.projectStatus} onChange={(e) => setEditing({ ...editing, projectStatus: e.target.value as ResearchStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="ongoing">Ongoing</option>
                   <option value="completed">Completed</option>
                 </select>
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Publishing Status
-                <select value={editing.publishStatus} onChange={(e) => setEditing({ ...editing, publishStatus: e.target.value as PublishStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.publishStatus} onChange={(e) => setEditing({ ...editing, publishStatus: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="draft">Draft</option>
                   <option value="in_review">In Review</option>
                   {can('publish_content') && <option value="published">Published</option>}
@@ -350,36 +370,36 @@ export function AdminResearchModule() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="flex flex-col gap-1 font-semibold">
                 Region
-                <input value={editing.region} onChange={(e) => setEditing({ ...editing, region: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input value={editing.region} onChange={(e) => setEditing({ ...editing, region: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Phase Label
-                <input value={editing.phaseLabel} onChange={(e) => setEditing({ ...editing, phaseLabel: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input value={editing.phaseLabel} onChange={(e) => setEditing({ ...editing, phaseLabel: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Start Year
-                <input value={editing.startYear} onChange={(e) => setEditing({ ...editing, startYear: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-mono font-normal" />
+                <input value={editing.startYear} onChange={(e) => setEditing({ ...editing, startYear: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-mono font-normal" />
               </label>
             </div>
             <label className="flex flex-col gap-1 font-semibold">
               Summary *
-              <textarea required rows={2} value={editing.summary} onChange={(e) => setEditing({ ...editing, summary: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea required rows={2} value={editing.summary} onChange={(e) => setEditing({ ...editing, summary: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">
               Full Description
-              <textarea rows={3} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={3} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">
               Objectives (one per line)
-              <textarea rows={3} value={objectivesText} onChange={(e) => setObjectivesText(e.target.value)} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={3} value={objectivesText} onChange={(e) => setObjectivesText(e.target.value)} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">
               Methodology
-              <textarea rows={2} value={editing.methodology} onChange={(e) => setEditing({ ...editing, methodology: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={2} value={editing.methodology} onChange={(e) => setEditing({ ...editing, methodology: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save Project</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Project</button>
             </div>
           </form>
         </AdminModal>
@@ -404,19 +424,22 @@ export function AdminResearchModule() {
 export function AdminPublicationsModule() {
   const { db, can, upsertPublication, deletePublication, notify } = usePlatform();
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [editing, setEditing] = useState<Publication | null>(null);
   const [deleting, setDeleting] = useState<Publication | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return db.publications.filter(
-      (p) =>
+    return db.publications.filter((p) => {
+      const mQ =
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.author.toLowerCase().includes(q) ||
-        p.categoryName.toLowerCase().includes(q)
-    );
-  }, [db.publications, query]);
+        p.categoryName.toLowerCase().includes(q);
+      const mS = statusFilter === 'all' || p.status === statusFilter;
+      return mQ && mS;
+    });
+  }, [db.publications, query, statusFilter]);
 
   const startNew = () =>
     setEditing({
@@ -474,11 +497,28 @@ export function AdminPublicationsModule() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-xs">
-          <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-2.5 pointer-events-none" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search publications..." className="w-full rounded-md border border-border-hairline bg-surface pl-9 pr-3 py-2 text-xs" />
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Search publications..."
+            ariaLabel="Search publications"
+            className="flex-1 max-w-xs"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter publications by status"
+            className="rounded-md border border-border-control bg-surface px-3 py-2 text-xs"
+          >
+            <option value="all">All Statuses</option>
+            <option value="published">Published</option>
+            <option value="in_review">In Review</option>
+            <option value="draft">Draft</option>
+            <option value="archived">Archived</option>
+          </select>
         </div>
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Add Publication
         </button>
       </div>
@@ -495,7 +535,9 @@ export function AdminPublicationsModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {filtered.map((pub) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={5} message="No publications match the current filter." />
+            ) : filtered.map((pub) => (
               <tr key={pub.id} className="hover:bg-surface-subtle/60">
                 <td className="px-4 py-3">
                   <p className="font-medium text-ink">{pub.title}</p>
@@ -529,22 +571,22 @@ export function AdminPublicationsModule() {
           <form onSubmit={handleSave} className="flex flex-col gap-4 text-xs">
             <label className="flex flex-col gap-1 font-semibold">
               Title *
-              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="flex flex-col gap-1 font-semibold">
                 Category
-                <select value={editing.categorySlug} onChange={(e) => setEditing({ ...editing, categorySlug: e.target.value as PublicationCategorySlug })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.categorySlug} onChange={(e) => setEditing({ ...editing, categorySlug: e.target.value as PublicationCategorySlug })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   {db.publicationCategories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Publication Date
-                <input type="date" value={editing.publicationDate} onChange={(e) => setEditing({ ...editing, publicationDate: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input type="date" value={editing.publicationDate} onChange={(e) => setEditing({ ...editing, publicationDate: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Status
-                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="draft">Draft</option>
                   <option value="in_review">In Review</option>
                   {can('publish_content') && <option value="published">Published</option>}
@@ -554,11 +596,11 @@ export function AdminPublicationsModule() {
             </div>
             <label className="flex flex-col gap-1 font-semibold">
               Author / Research Unit
-              <input value={editing.author} onChange={(e) => setEditing({ ...editing, author: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input value={editing.author} onChange={(e) => setEditing({ ...editing, author: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">
               Abstract *
-              <textarea required rows={4} value={editing.abstract} onChange={(e) => setEditing({ ...editing, abstract: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea required rows={4} value={editing.abstract} onChange={(e) => setEditing({ ...editing, abstract: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="border border-dashed border-border-strong rounded-md p-4 flex flex-wrap items-center justify-between gap-3 bg-surface-subtle">
               <div>
@@ -568,12 +610,21 @@ export function AdminPublicationsModule() {
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border-hairline bg-surface font-semibold cursor-pointer hover:bg-surface-muted">
                 <Upload className="w-3.5 h-3.5" />
                 Attach File
-                <input type="file" accept=".pdf,image/*" className="sr-only" onChange={(e) => handleFileAttach(e.target.files?.[0])} />
+                <input
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    handleFileAttach(file);
+                  }}
+                />
               </label>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save Publication</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Publication</button>
             </div>
           </form>
         </AdminModal>
@@ -598,15 +649,18 @@ export function AdminPublicationsModule() {
 export function AdminNewsModule() {
   const { db, can, upsertNews, deleteNews } = usePlatform();
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [editing, setEditing] = useState<NewsArticle | null>(null);
   const [deleting, setDeleting] = useState<NewsArticle | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return db.newsArticles.filter(
-      (n) => !q || n.title.toLowerCase().includes(q) || n.category.toLowerCase().includes(q)
-    );
-  }, [db.newsArticles, query]);
+    return db.newsArticles.filter((n) => {
+      const mQ = !q || n.title.toLowerCase().includes(q) || n.category.toLowerCase().includes(q);
+      const mS = statusFilter === 'all' || n.status === statusFilter;
+      return mQ && mS;
+    });
+  }, [db.newsArticles, query, statusFilter]);
 
   const startNew = () =>
     setEditing({
@@ -639,11 +693,28 @@ export function AdminNewsModule() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-xs">
-          <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-2.5 pointer-events-none" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search articles..." className="w-full rounded-md border border-border-hairline bg-surface pl-9 pr-3 py-2 text-xs" />
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Search articles..."
+            ariaLabel="Search news articles"
+            className="flex-1 max-w-xs"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter news articles by status"
+            className="rounded-md border border-border-control bg-surface px-3 py-2 text-xs"
+          >
+            <option value="all">All Statuses</option>
+            <option value="published">Published</option>
+            <option value="in_review">In Review</option>
+            <option value="draft">Draft</option>
+            <option value="archived">Archived</option>
+          </select>
         </div>
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <Plus className="w-4 h-4" /> New Article
         </button>
       </div>
@@ -660,7 +731,9 @@ export function AdminNewsModule() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border-hairline">
-            {filtered.map((n) => (
+            {filtered.length === 0 ? (
+              <TableEmptyRow colSpan={5} message="No articles match the current filter." />
+            ) : filtered.map((n) => (
               <tr key={n.id} className="hover:bg-surface-subtle/60">
                 <td className="px-4 py-3 font-medium text-ink">{n.title}</td>
                 <td className="px-4 py-3 text-ink-muted">{n.category}</td>
@@ -689,20 +762,20 @@ export function AdminNewsModule() {
           <form onSubmit={handleSave} className="flex flex-col gap-4 text-xs">
             <label className="flex flex-col gap-1 font-semibold">
               Headline *
-              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="flex flex-col gap-1 font-semibold">
                 Category
-                <input value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Publication Date
-                <input type="date" value={editing.publicationDate} onChange={(e) => setEditing({ ...editing, publicationDate: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+                <input type="date" value={editing.publicationDate} onChange={(e) => setEditing({ ...editing, publicationDate: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
               </label>
               <label className="flex flex-col gap-1 font-semibold">
                 Status
-                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-hairline px-3 py-2 bg-surface font-normal">
+                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as PublishStatus })} className="rounded-md border border-border-control px-3 py-2 bg-surface font-normal">
                   <option value="draft">Draft</option>
                   <option value="in_review">In Review</option>
                   {can('publish_content') && <option value="published">Published</option>}
@@ -712,15 +785,15 @@ export function AdminNewsModule() {
             </div>
             <label className="flex flex-col gap-1 font-semibold">
               Summary *
-              <textarea required rows={2} value={editing.summary} onChange={(e) => setEditing({ ...editing, summary: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea required rows={2} value={editing.summary} onChange={(e) => setEditing({ ...editing, summary: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <label className="flex flex-col gap-1 font-semibold">
               Article Body
-              <textarea rows={5} value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+              <textarea rows={5} value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">Save Article</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Article</button>
             </div>
           </form>
         </AdminModal>

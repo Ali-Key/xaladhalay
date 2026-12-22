@@ -5,6 +5,7 @@ import { usePlatform } from '../../context/PlatformContext';
 import type { Publication, PublicationCategorySlug } from '../../types/platform';
 import { formatDateShort, isSafeUrl } from '../../utils/security';
 import { PageHero } from './AboutPages';
+import { EmptyState, Pagination } from '../../components/ui/InstitutionalUI';
 
 function downloadPublicationBrief(pub: Publication) {
   if (pub.pdfUrl && isSafeUrl(pub.pdfUrl)) {
@@ -112,7 +113,7 @@ export function PublicationsListPage({
         description="Research papers, policy briefs, institutional reports, academic articles, and educational resources from Xaladhalay Institute."
       />
 
-      <section className="py-6 px-4 sm:px-6 bg-surface-muted border-b border-border-hairline">
+      <section className="py-6 px-4 sm:px-6 bg-surface border-b border-border-hairline">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
           <div className="md:col-span-6">
             <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink">
@@ -124,7 +125,7 @@ export function PublicationsListPage({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search title, abstract, or author..."
-                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
+                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
                 />
               </div>
             </label>
@@ -135,7 +136,7 @@ export function PublicationsListPage({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-md border border-border-hairline bg-surface px-3 py-2 text-sm font-normal"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal"
               >
                 <option value="all">All Categories</option>
                 {db.publicationCategories.map((c) => (
@@ -152,7 +153,7 @@ export function PublicationsListPage({
               <select
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
-                className="w-full rounded-md border border-border-hairline bg-surface px-3 py-2 text-sm font-normal"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal"
               >
                 <option value="all">All Years</option>
                 {years.map((y) => (
@@ -173,10 +174,10 @@ export function PublicationsListPage({
           </p>
 
           {filtered.length === 0 ? (
-            <div className="bg-surface border border-border-hairline rounded-md p-10 text-center">
-              <p className="font-semibold text-ink">No matching publications found</p>
-              <p className="text-sm text-ink-muted mt-1">Adjust your search or filter selections.</p>
-            </div>
+            <EmptyState
+              title="No matching publications found"
+              description="Adjust your search or filter selections."
+            />
           ) : (
             <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
@@ -203,7 +204,7 @@ export function PublicationsListPage({
                   <div className="pt-4 border-t border-border-hairline flex items-center justify-between gap-2 text-xs">
                     <Link
                       to={`/publications/${pub.slug}`}
-                      className="font-semibold text-ink hover:text-brand-green"
+                      className="font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
                     >
                       View Record →
                     </Link>
@@ -211,7 +212,7 @@ export function PublicationsListPage({
                       <button
                         type="button"
                         onClick={() => downloadPublicationBrief(pub)}
-                        className="inline-flex items-center gap-1 font-semibold text-brand-green hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" aria-hidden="true" />
                         Download
@@ -223,29 +224,12 @@ export function PublicationsListPage({
                 </article>
               ))}
             </div>
-            {totalPages > 1 && (
-              <nav aria-label="Publications pagination" className="flex items-center justify-center gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={page === 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Previous
-                </button>
-                <span className="text-xs font-mono text-ink-muted tabular-nums px-2">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page === totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  Next
-                </button>
-              </nav>
-            )}
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              ariaLabel="Publications pagination"
+            />
             </>
           )}
         </div>
@@ -297,7 +281,7 @@ export function PublicationDetailPage() {
                 <button
                   type="button"
                   onClick={() => downloadPublicationBrief(pub)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-secondary cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   {pub.pdfUrl ? 'Download PDF' : 'Download Summary Sheet'}

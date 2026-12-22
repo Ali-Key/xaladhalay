@@ -6,6 +6,7 @@ import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
 import { formatDateShort, isSafeUrl } from '../../utils/security';
 import { PageHero } from './AboutPages';
+import { AlertBanner } from '../../components/ui/InstitutionalUI';
 
 /* -------------------- PROGRAMS -------------------- */
 export function ProgramsPage() {
@@ -172,7 +173,7 @@ export function NewsPage() {
               )}
               <div className="p-6 flex flex-col gap-2">
                 <p className="text-xs text-ink-muted">
-                  <span className="font-semibold text-brand-blue">{item.category}</span> ·{' '}
+                  <span className="font-semibold text-brand-blue-dark">{item.category}</span> ·{' '}
                   <span className="tabular-nums">{formatDateShort(item.publicationDate)}</span>
                 </p>
                 <h2 className="font-title text-lg font-semibold text-ink leading-snug">
@@ -289,7 +290,7 @@ export function GalleryPage() {
                 onClick={() => setCat(c)}
                 className={`px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer ${
                   cat === c
-                    ? 'bg-brand-green text-white'
+                    ? 'bg-brand-blue-dark text-white'
                     : 'bg-surface border border-border-control text-ink-muted hover:text-ink'
                 }`}
               >
@@ -495,8 +496,8 @@ export function ContactPage() {
                 }}
                 className={`px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
                   mode === 'contact'
-                    ? 'bg-brand-green text-white'
-                    : 'bg-surface-muted text-ink-muted hover:text-ink'
+                    ? 'bg-brand-blue-dark text-white'
+                    : 'bg-surface-muted text-ink-subtle hover:text-ink'
                 }`}
               >
                 General Message
@@ -512,8 +513,8 @@ export function ContactPage() {
                 }}
                 className={`px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
                   mode === 'partnership'
-                    ? 'bg-brand-green text-white'
-                    : 'bg-surface-muted text-ink-muted hover:text-ink'
+                    ? 'bg-brand-blue-dark text-white'
+                    : 'bg-surface-muted text-ink-subtle hover:text-ink'
                 }`}
               >
                 Partnership Inquiry
@@ -521,24 +522,12 @@ export function ContactPage() {
             </div>
 
             {sent && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="rounded-md bg-status-success-bg border border-brand-green/30 p-4 text-sm text-status-success flex items-center gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Your submission has been recorded for review by the institute desk.</span>
-              </div>
+              <AlertBanner tone="success">
+                Your submission has been recorded for review by the institute desk.
+              </AlertBanner>
             )}
 
-            {error && (
-              <div
-                role="alert"
-                className="rounded-md bg-status-danger-bg border border-status-danger/30 p-4 text-sm font-medium text-status-danger"
-              >
-                {error}
-              </div>
-            )}
+            {error && <AlertBanner tone="danger">{error}</AlertBanner>}
 
             {mode === 'contact' ? (
               <form noValidate onSubmit={handleContact} className="flex flex-col gap-4">
@@ -550,7 +539,7 @@ export function ContactPage() {
                       autoComplete="name"
                       value={contactForm.senderName}
                       onChange={(e) => setContactForm({ ...contactForm, senderName: e.target.value })}
-                      className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
@@ -560,7 +549,7 @@ export function ContactPage() {
                       type="email"
                       value={contactForm.email}
                       onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                      className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                     />
                   </label>
                 </div>
@@ -570,7 +559,7 @@ export function ContactPage() {
                     required
                     value={contactForm.subject}
                     onChange={(e) => setContactForm({ ...contactForm, subject: e.target.value })}
-                    className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                    className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
@@ -580,12 +569,12 @@ export function ContactPage() {
                     rows={5}
                     value={contactForm.message}
                     onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
-                    className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                    className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                   />
                 </label>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-secondary w-fit cursor-pointer"
+                  className="px-6 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover w-fit cursor-pointer"
                 >
                   Send Message
                 </button>
@@ -600,7 +589,7 @@ export function ContactPage() {
                       autoComplete="organization"
                       value={inquiryForm.organization}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, organization: e.target.value })}
-                      className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
@@ -609,7 +598,7 @@ export function ContactPage() {
                       required
                       value={inquiryForm.contactPerson}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, contactPerson: e.target.value })}
-                      className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                     />
                   </label>
                 </div>
@@ -621,7 +610,7 @@ export function ContactPage() {
                       type="email"
                       value={inquiryForm.email}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, email: e.target.value })}
-                      className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
@@ -634,7 +623,7 @@ export function ContactPage() {
                           inquiryType: e.target.value as typeof inquiryForm.inquiryType,
                         })
                       }
-                      className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal bg-surface"
+                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal bg-surface"
                     >
                       <option>Academic Partnership</option>
                       <option>Policy Collaboration</option>
@@ -651,12 +640,12 @@ export function ContactPage() {
                     rows={5}
                     value={inquiryForm.message}
                     onChange={(e) => setInquiryForm({ ...inquiryForm, message: e.target.value })}
-                    className="rounded-md border border-border-hairline px-3 py-2 text-sm font-normal"
+                    className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
                   />
                 </label>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-secondary w-fit cursor-pointer"
+                  className="px-6 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover w-fit cursor-pointer"
                 >
                   Submit Partnership Inquiry
                 </button>
@@ -698,7 +687,7 @@ export function ContactPage() {
                         href={s.socialLinks.facebook}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-medium text-brand-green hover:underline"
+                        className="font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
                       >
                         Xaladhalay 4 Peace Studies
                       </a>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Upload, Trash2, FileText, UserPlus, RotateCcw } from 'lucide-react';
+import { Upload, Trash2, FileText, UserPlus, RotateCcw, Pencil } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
-import type { SiteSettings, UserRole } from '../../types/platform';
+import type { MediaAsset, SiteSettings, UserRole } from '../../types/platform';
 import {
   formatBytes,
   formatDateShort,
@@ -9,13 +9,15 @@ import {
   validateUploadFile,
 } from '../../utils/security';
 import { SafeImage } from '../../components/SafeImage';
-import { ConfirmDialog, StatusBadge } from '../../components/admin/AdminPrimitives';
+import { AdminModal, ConfirmDialog, StatusBadge } from '../../components/admin/AdminPrimitives';
 
 /* ==================== MEDIA LIBRARY (/admin/media) ==================== */
 export function AdminMediaModule() {
-  const { db, currentUser, can, addMediaAsset, deleteMediaAsset, notify } = usePlatform();
+  const { db, currentUser, can, addMediaAsset, updateMediaAsset, deleteMediaAsset, notify } = usePlatform();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
+  const [editing, setEditing] = useState<MediaAsset | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const categories = ['All', ...Array.from(new Set(db.mediaAssets.map((m) => m.category)))];
   const filtered = useMemo(() => {
@@ -27,7 +29,9 @@ export function AdminMediaModule() {
     });
   }, [db.mediaAssets, query, category]);
 
-  const handleUpload = (file: File | undefined) => {
+  const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const err = validateUploadFile(file);
     if (err) {
@@ -53,6 +57,32 @@ export function AdminMediaModule() {
     reader.readAsDataURL(file);
   };
 
+  const handleReplaceFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !editing) return;
+    const err = validateUploadFile(file);
+    if (err) {
+      notify('Replacement rejected', err, 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setEditing((prev) =>
+        prev
+          ? {
+              ...prev,
+              fileName: file.name,
+              mimeType: file.type,
+              sizeBytes: file.size,
+              url: typeof reader.result === 'string' ? reader.result : prev.url,
+            }
+          : null
+      );
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -61,19 +91,21 @@ export function AdminMediaModule() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search files..."
-            className="rounded-md border border-border-hairline bg-surface px-3 py-2 text-xs"
+            aria-label="Search media files"
+            className="rounded-md border border-border-control bg-surface px-3 py-2 text-xs"
           />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="rounded-md border border-border-hairline bg-surface px-3 py-2 text-xs"
+            aria-label="Filter media by category"
+            className="rounded-md border border-border-control bg-surface px-3 py-2 text-xs"
           >
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
-        <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-secondary cursor-pointer">
-          <Upload className="w-4 h-4" /> Upload Image / PDF
-          <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(e) => handleUpload(e.target.files?.[0])} />
+        <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+          <Upload className="w-4 h-4" aria-hidden="true" /> Upload Image / PDF
+          <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={handleUpload} />
         </label>
       </div>
 
@@ -84,29 +116,91 @@ export function AdminMediaModule() {
               {asset.mimeType.startsWith('image/') ? (
                 <SafeImage src={asset.url} alt={asset.altText} className="w-full h-full object-cover" />
               ) : (
-                <FileText className="w-10 h-10 text-brand-navy/60" />
+                <FileText className="w-10 h-10 text-brand-blue-dark/70" aria-hidden="true" />
               )}
             </div>
             <div className="p-3.5 flex flex-col gap-1.5">
               <p className="text-xs font-semibold text-ink truncate" title={asset.title}>{asset.title}</p>
-              <p className="text-[11px] text-ink-subtle font-mono truncate">
+              <p className="text-[11px] text-ink-subtle tabular-nums truncate">
                 {formatBytes(asset.sizeBytes)} · {asset.category}
               </p>
-              {can('delete_content') && (
-                <div className="pt-2 border-t border-border-hairline flex justify-end">
+              <div className="pt-2 border-t border-border-hairline flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEditing({ ...asset })}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-blue-dark hover:underline cursor-pointer"
+                >
+                  <Pencil className="w-3 h-3" aria-hidden="true" /> Edit
+                </button>
+                {can('delete_content') && (
                   <button
                     type="button"
-                    onClick={() => deleteMediaAsset(asset.id)}
+                    onClick={() => setDeletingId(asset.id)}
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-status-danger hover:underline cursor-pointer"
                   >
-                    <Trash2 className="w-3 h-3" /> Delete
+                    <Trash2 className="w-3 h-3" aria-hidden="true" /> Delete
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         ))}
       </div>
+
+      {editing && (
+        <AdminModal title="Edit Media Metadata & Replace File" onClose={() => setEditing(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (updateMediaAsset(editing)) setEditing(null);
+            }}
+            className="flex flex-col gap-3 text-xs"
+          >
+            <div className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle border border-border-hairline p-3">
+              <div className="min-w-0">
+                <p className="font-semibold text-ink truncate">{editing.fileName}</p>
+                <p className="text-[11px] text-ink-subtle tabular-nums">
+                  {editing.mimeType} · {formatBytes(editing.sizeBytes)}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border-control bg-surface font-semibold text-ink hover:bg-surface-muted cursor-pointer shrink-0">
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" /> Replace
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={handleReplaceFile} />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1 font-semibold">Title *
+              <input required maxLength={160} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 font-semibold">Category
+                <input maxLength={60} value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
+              </label>
+              <label className="flex flex-col gap-1 font-semibold">Alt Text *
+                <input required maxLength={200} value={editing.altText} onChange={(e) => setEditing({ ...editing, altText: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1 font-semibold">Caption
+              <textarea rows={2} maxLength={400} value={editing.caption} onChange={(e) => setEditing({ ...editing, caption: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-control font-semibold cursor-pointer">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Changes</button>
+            </div>
+          </form>
+        </AdminModal>
+      )}
+
+      {deletingId && (
+        <ConfirmDialog
+          title="Delete Media Asset"
+          message="Permanently delete this file from the Media Library? Any pages referencing it will fall back to the default placeholder."
+          onCancel={() => setDeletingId(null)}
+          onConfirm={() => {
+            deleteMediaAsset(deletingId);
+            setDeletingId(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -148,10 +242,10 @@ export function AdminUsersModule() {
         <h2 className="text-sm font-semibold text-ink">Add Authorised Staff Account</h2>
         {err && <p className="text-status-danger bg-status-danger-bg px-3 py-2 rounded">{err}</p>}
         <label className="flex flex-col gap-1 font-semibold">Full Name *
-          <input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input required maxLength={120} autoComplete="name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">Email *
-          <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input required maxLength={254} type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 font-semibold">Role
@@ -162,10 +256,10 @@ export function AdminUsersModule() {
             </select>
           </label>
           <label className="flex flex-col gap-1 font-semibold">Initial Password *
-            <input required type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Min 8 chars" className="rounded-md border border-border-control px-3 py-2 font-normal" />
+            <input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="8–128 chars" className="rounded-md border border-border-control px-3 py-2 font-normal" />
           </label>
         </div>
-        <button type="submit" className="mt-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white font-semibold cursor-pointer">
+        <button type="submit" className="mt-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">
           <UserPlus className="w-4 h-4" /> Create Account
         </button>
       </form>
@@ -263,31 +357,45 @@ export function AdminSettingsModule() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label className="flex flex-col gap-1 font-semibold">Institution Name
-          <input value={form.institutionName} onChange={(e) => setForm({ ...form, institutionName: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input value={form.institutionName} onChange={(e) => setForm({ ...form, institutionName: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">Short Brand Name
-          <input value={form.shortName} onChange={(e) => setForm({ ...form, shortName: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input value={form.shortName} onChange={(e) => setForm({ ...form, shortName: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">Location
-          <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">Official Email
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">Telephone
-          <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-mono font-normal" />
+          <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-mono font-normal" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">Website URL
-          <input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+          <input type="url" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
+        </label>
+        <label className="flex flex-col gap-1 font-semibold sm:col-span-2">Official Facebook Page URL
+          <input
+            type="url"
+            value={form.socialLinks.facebook ?? ''}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                socialLinks: { ...form.socialLinks, facebook: e.target.value },
+              })
+            }
+            placeholder="https://www.facebook.com/xaladhalay4peacestudies/"
+            className="rounded-md border border-border-control px-3 py-2 font-normal"
+          />
         </label>
       </div>
 
       <label className="flex flex-col gap-1 font-semibold">Footer Description
-        <textarea rows={2} value={form.footerDescription} onChange={(e) => setForm({ ...form, footerDescription: e.target.value })} className="rounded-md border border-border-hairline px-3 py-2 font-normal" />
+        <textarea rows={2} value={form.footerDescription} onChange={(e) => setForm({ ...form, footerDescription: e.target.value })} className="rounded-md border border-border-control px-3 py-2 font-normal" />
       </label>
 
       <div className="flex justify-end pt-2">
-        <button type="submit" className="px-5 py-2.5 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-secondary cursor-pointer">
+        <button type="submit" className="px-5 py-2.5 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">
           Save Settings
         </button>
       </div>
