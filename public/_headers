@@ -1,0 +1,25 @@
+# Static asset caching & hardened security headers (Cloudflare Pages / Netlify compatible)
+# Note: Brotli/Gzip compression is enabled automatically at the edge CDN for text/*, application/javascript, application/json.
+
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/src/assets/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/index.html
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
+
+/*.xml
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/*.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400

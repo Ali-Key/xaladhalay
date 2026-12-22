@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  /* Provisional Institutional Palette */
+  --color-brand-green: #075B35;
+  --color-brand-green-secondary: #13804B;
+  --color-brand-green-hover: #0a6d40;
+  --color-brand-green-tint: #E3F1E9;
+  --color-brand-blue: #1767B5;
+  --color-brand-blue-tint: #E1EEFA;
+  --color-brand-navy: #173A59;
+  --color-brand-navy-deep: #102A42;
+
+  /* Neutral & Surface Palette */
+  --color-bg-page: #F5F8F6;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EDF2EF;
+  --color-surface-subtle: #F8FAF9;
+  --color-border-hairline: #D5DDD8;
+  --color-border-strong: #B4C0B9;
+  --color-border-control: #76847C;
+  --color-ink: #26352D;
+  --color-ink-muted: #4E5E55;
+  --color-ink-subtle: #56655D;
+
+  /* Semantic Status Tokens */
+  --color-status-success: #075B35;
+  --color-status-success-bg: #E3F1E9;
+  --color-status-warning: #8A5A00;
+  --color-status-warning-bg: #FBF3E0;
+  --color-status-danger: #B42318;
+  --color-status-danger-bg: #FDECEA;
+  --color-status-info: #1767B5;
+  --color-status-info-bg: #E1EEFA;
+
+  /* Compatibility aliases */
+  --color-light-primary: #075B35;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #E3F1E9;
+  --color-light-on-primary-container: #002110;
+  --color-light-secondary: #1767B5;
+  --color-light-tertiary: #173A59;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-surface: #F5F8F6;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #EDF2EF;
+  --color-light-on-surface: #26352D;
+  --color-light-on-surface-variant: #4E5E55;
+  --color-light-outline-variant: #D5DDD8;
+
+  /* Typography */
+  --font-display: "Playfair Display", Georgia, Cambria, serif;
+  --font-headline: "Playfair Display", Georgia, Cambria, serif;
+  --font-title: "Inter", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-label: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-body);
+    color: var(--color-ink);
+    background-color: var(--color-bg-page);
+  }
+
+  /* Ensure form control boundaries meet WCAG 2.2 SC 1.4.11 (3:1 non-text contrast) */
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select,
+  textarea {
+    border-color: var(--color-border-control);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-green);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

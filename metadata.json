@@ -1,0 +1,6 @@
+{
+  "name": "Xaladhalay Institute of Peace Studies and Reconciliation",
+  "description": "Official web platform for Xaladhalay Institute of Peace Studies and Reconciliation in Mogadishu, Somalia — featuring research directory, publications library, news & events, bilingual EN/SO support, partnership inquiries, and editorial CMS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
