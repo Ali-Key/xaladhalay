@@ -13,6 +13,9 @@ export const db = new DatabaseSync(DB_PATH);
 
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA busy_timeout = 5000;');
+db.exec('PRAGMA synchronous = NORMAL;');
+db.exec('PRAGMA temp_store = MEMORY;');
 
 export function initDatabase(): void {
   db.exec(`
@@ -121,17 +124,30 @@ export function initDatabase(): void {
       FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
     );
 
+    DROP INDEX IF EXISTS idx_sessions_token;
     CREATE INDEX IF NOT EXISTS idx_users_role ON users(role_slug);
     CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
     CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_users_reset_token ON users(reset_token_hash) WHERE reset_token_hash IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_users_verify_token ON users(email_verify_token_hash) WHERE email_verify_token_hash IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-    CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_sessions_active_expires ON sessions(expires_at) WHERE revoked_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_logs(actor_user_id);
+    CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id, timestamp DESC);
   `);
 
   seedRolesAndPermissions();
   seedSiteSettings();
+  pruneExpiredSessions();
+}
+
+export function pruneExpiredSessions(): void {
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const now = new Date().toISOString();
+  db.prepare(
+    `DELETE FROM sessions WHERE (expires_at < ?) OR (revoked_at IS NOT NULL AND revoked_at < ?)`
+  ).run(now, cutoff);
 }
 
 const ROLE_DEFS: Array<{ slug: RoleSlug; name: string; description: string; isAdminTier: number }> = [
@@ -384,8 +400,21 @@ export function getRolePermissions(roleSlug: RoleSlug): string[] {
   return rows.map((r) => r.permission_slug);
 }
 
-export function formatUserResponse(row: UserWithProfileRow) {
-  const permissions = getRolePermissions(row.role_slug);
+export function getAllRolePermissionsMap(): Map<RoleSlug, string[]> {
+  const rows = db
+    .prepare('SELECT role_slug, permission_slug FROM role_permissions ORDER BY role_slug, permission_slug')
+    .all() as Array<{ role_slug: RoleSlug; permission_slug: string }>;
+  const map = new Map<RoleSlug, string[]>();
+  for (const row of rows) {
+    const list = map.get(row.role_slug);
+    if (list) list.push(row.permission_slug);
+    else map.set(row.role_slug, [row.permission_slug]);
+  }
+  return map;
+}
+
+export function formatUserResponse(row: UserWithProfileRow, preloadedPermissions?: string[]) {
+  const permissions = preloadedPermissions ?? getRolePermissions(row.role_slug);
   return {
     id: row.id,
     email: row.email,

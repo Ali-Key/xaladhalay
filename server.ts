@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -11,10 +12,11 @@ import {
   ensureUniqueUsername,
   formatSiteSettingsResponse,
   formatUserResponse,
-  getRolePermissions,
+  getAllRolePermissionsMap,
   getSiteSettingsRow,
   getUserWithProfileById,
   initDatabase,
+  pruneExpiredSessions,
   removeAvatarFileIfLocal,
   writeAuditLog,
   type UserWithProfileRow,
@@ -104,6 +106,15 @@ function ensureEnvBootstrapAdmin(): void {
 }
 
 ensureEnvBootstrapAdmin();
+
+// Periodically prune expired/old revoked sessions (unref so it never blocks shutdown)
+setInterval(() => {
+  try {
+    pruneExpiredSessions();
+  } catch {
+    // Non-fatal maintenance error
+  }
+}, 6 * 60 * 60 * 1000).unref();
 
 interface AuthenticatedRequest extends Request {
   authUser?: ReturnType<typeof formatUserResponse>;
@@ -359,11 +370,53 @@ async function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  const isProd = process.env.NODE_ENV === 'production';
+
+  // Zero-dependency gzip compression for JSON API payloads >= 1 KB
+  app.use('/api', (req, res, next) => {
+    const accept = String(req.headers['accept-encoding'] ?? '');
+    if (!accept.includes('gzip') || req.method === 'HEAD') {
+      next();
+      return;
+    }
+    const origJson = res.json.bind(res);
+    res.json = (body: unknown) => {
+      if (res.headersSent || res.getHeader('Content-Encoding')) {
+        return origJson(body);
+      }
+      const serialized = JSON.stringify(body);
+      if (serialized.length < 1024) {
+        return origJson(body);
+      }
+      const buf = Buffer.from(serialized, 'utf8');
+      zlib.gzip(buf, (err, compressed) => {
+        if (err || res.headersSent) {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(buf);
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(compressed.length));
+        res.end(compressed);
+      });
+      return res;
+    };
+    next();
+  });
+
   // Security headers + strict same-origin CORS (no wildcard on authenticated APIs)
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProd) {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'"
+      );
+    }
     if (isHttpsRequest(req)) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -411,6 +464,7 @@ async function createApp() {
       ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
     res.setHeader('Content-Type', mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.sendFile(resolved);
   });
@@ -435,9 +489,15 @@ async function createApp() {
 
   /* ==================== PUBLIC BRANDING / SITE SETTINGS ==================== */
 
-  app.get('/api/settings', (_req, res) => {
+  app.get('/api/settings', (req, res) => {
     const row = getSiteSettingsRow();
-    res.setHeader('Cache-Control', 'no-cache');
+    const etag = `W/"settings-${row.updated_at}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
     res.json({ siteSettings: formatSiteSettingsResponse(row) });
   });
 
@@ -453,6 +513,12 @@ async function createApp() {
   });
 
   app.post('/api/auth/setup-super-admin', (req, res) => {
+    if (process.env.ADMIN_BOOTSTRAP_EMAIL && process.env.ADMIN_BOOTSTRAP_PASSWORD) {
+      res.status(409).json({
+        error: 'Super Administrator bootstrap is managed by server environment configuration.',
+      });
+      return;
+    }
     const ip = getClientIp(req);
     if (!checkRateLimit('setup', ip, 10, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many requests. Please try again later.' });
@@ -817,6 +883,11 @@ async function createApp() {
   });
 
   app.post('/api/auth/verify-email', (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit('verify_email', ip, 15, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many verification attempts. Please wait before trying again.' });
+      return;
+    }
     const parsed = verifyTokenSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid verification token.' });
@@ -981,6 +1052,10 @@ async function createApp() {
 
   app.post('/api/profile/avatar', requireAuth, (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.id;
+    if (!checkRateLimit('avatar_upload', `${userId}:${getClientIp(req)}`, 20, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many upload attempts. Please wait before trying again.' });
+      return;
+    }
     const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
     const decoded = validateAndDecodeAvatar(dataUrl);
     if (!decoded.ok) {
@@ -1030,6 +1105,10 @@ async function createApp() {
 
   app.post('/api/profile/change-password', requireAuth, (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.id;
+    if (!checkRateLimit('change_password', `${userId}:${getClientIp(req)}`, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many password change attempts. Please try again later.' });
+      return;
+    }
     const parsed = changePasswordSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: formatZodError(parsed.error) });
@@ -1148,6 +1227,10 @@ async function createApp() {
 
   app.post('/api/profile/request-email-verification', requireAuth, (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.id;
+    if (!checkRateLimit('req_verify_email', `${userId}:${getClientIp(req)}`, 6, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many verification requests. Please wait before trying again.' });
+      return;
+    }
     const token = generateOpaqueToken(24);
     const expiresAt = new Date(Date.now() + VERIFY_TOKEN_TTL_MS).toISOString();
     db.prepare(
@@ -1166,28 +1249,27 @@ async function createApp() {
   app.use('/api/admin', requireAdminTier);
 
   app.get('/api/admin/dashboard', (_req, res) => {
-    const totalUsers = (db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt: number }).cnt;
-    const activeUsers = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'active'`).get() as { cnt: number }
-    ).cnt;
-    const suspendedUsers = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'suspended'`).get() as {
-        cnt: number;
-      }
-    ).cnt;
-    const deactivatedUsers = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'deactivated'`).get() as {
-        cnt: number;
-      }
-    ).cnt;
-    const adminAccounts = (
-      db
-        .prepare(
-          `SELECT COUNT(*) AS cnt FROM users u JOIN roles r ON r.slug = u.role_slug WHERE r.is_admin_tier = 1`
-        )
-        .get() as { cnt: number }
-    ).cnt;
-    const memberAccounts = totalUsers - adminAccounts;
+    const agg = db
+      .prepare(`
+        SELECT
+          COUNT(*) AS total_users,
+          SUM(CASE WHEN u.status = 'active' THEN 1 ELSE 0 END) AS active_users,
+          SUM(CASE WHEN u.status = 'suspended' THEN 1 ELSE 0 END) AS suspended_users,
+          SUM(CASE WHEN u.status = 'deactivated' THEN 1 ELSE 0 END) AS deactivated_users,
+          SUM(CASE WHEN r.is_admin_tier = 1 THEN 1 ELSE 0 END) AS admin_accounts
+        FROM users u
+        JOIN roles r ON r.slug = u.role_slug
+      `)
+      .get() as {
+      total_users: number;
+      active_users: number | null;
+      suspended_users: number | null;
+      deactivated_users: number | null;
+      admin_accounts: number | null;
+    };
+
+    const totalUsers = agg.total_users ?? 0;
+    const adminAccounts = agg.admin_accounts ?? 0;
     const activeSessions = (
       db
         .prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE revoked_at IS NULL AND expires_at > ?')
@@ -1202,11 +1284,11 @@ async function createApp() {
     res.json({
       stats: {
         totalUsers,
-        activeUsers,
-        suspendedUsers,
-        deactivatedUsers,
+        activeUsers: agg.active_users ?? 0,
+        suspendedUsers: agg.suspended_users ?? 0,
+        deactivatedUsers: agg.deactivated_users ?? 0,
         adminAccounts,
-        memberAccounts,
+        memberAccounts: totalUsers - adminAccounts,
         activeSessions,
       },
       recentLogs,
@@ -1217,8 +1299,10 @@ async function createApp() {
     const search = String(req.query.search ?? '').trim().toLowerCase();
     const roleFilter = String(req.query.role ?? '').trim();
     const statusFilter = String(req.query.status ?? '').trim();
-    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
-    const pageSize = Math.min(50, Math.max(1, Math.floor(Number(req.query.pageSize) || 10)));
+    const rawPage = Number(req.query.page);
+    const rawPageSize = Number(req.query.pageSize);
+    const page = Number.isFinite(rawPage) ? Math.min(10000, Math.max(1, Math.floor(rawPage))) : 1;
+    const pageSize = Number.isFinite(rawPageSize) ? Math.min(50, Math.max(1, Math.floor(rawPageSize))) : 10;
     const offset = (page - 1) * pageSize;
 
     const where: string[] = [];
@@ -1263,8 +1347,10 @@ async function createApp() {
       `)
       .all(...params, pageSize, offset) as unknown as UserWithProfileRow[];
 
+    const permsMap = getAllRolePermissionsMap();
+
     return {
-      items: rows.map(formatUserResponse),
+      items: rows.map((row) => formatUserResponse(row, permsMap.get(row.role_slug) ?? [])),
       total,
       page,
       pageSize,
@@ -1683,17 +1769,19 @@ async function createApp() {
       .prepare('SELECT slug, label, category FROM permissions ORDER BY category, slug')
       .all();
 
+    const permsMap = getAllRolePermissionsMap();
+    const countRows = db
+      .prepare('SELECT role_slug, COUNT(*) AS cnt FROM users GROUP BY role_slug')
+      .all() as Array<{ role_slug: RoleSlug; cnt: number }>;
+    const countMap = new Map(countRows.map((c) => [c.role_slug, c.cnt]));
+
     const mapped = roles.map((r) => ({
       slug: r.slug,
       name: r.name,
       description: r.description,
       isAdminTier: r.is_admin_tier === 1,
-      permissions: getRolePermissions(r.slug),
-      userCount: (
-        db.prepare('SELECT COUNT(*) AS cnt FROM users WHERE role_slug = ?').get(r.slug) as {
-          cnt: number;
-        }
-      ).cnt,
+      permissions: permsMap.get(r.slug) ?? [],
+      userCount: countMap.get(r.slug) ?? 0,
     }));
 
     res.json({ roles: mapped, permissions });
@@ -1808,8 +1896,10 @@ async function createApp() {
   app.get('/api/admin/audit-logs', requirePermission('view_audit_logs'), (req, res) => {
     const search = String(req.query.search ?? '').trim().toLowerCase();
     const action = String(req.query.action ?? '').trim();
-    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
-    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(req.query.pageSize) || 20)));
+    const rawPage = Number(req.query.page);
+    const rawPageSize = Number(req.query.pageSize);
+    const page = Number.isFinite(rawPage) ? Math.min(10000, Math.max(1, Math.floor(rawPage))) : 1;
+    const pageSize = Number.isFinite(rawPageSize) ? Math.min(100, Math.max(1, Math.floor(rawPageSize))) : 20;
     const offset = (page - 1) * pageSize;
 
     const where: string[] = [];
@@ -1921,6 +2011,10 @@ async function createApp() {
 
   app.post('/api/admin/settings/logo', requirePermission('manage_settings'), (req: AuthenticatedRequest, res) => {
     const actor = req.authUser!;
+    if (!checkRateLimit('logo_upload', `${actor.id}:${getClientIp(req)}`, 20, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many logo upload attempts. Please wait before trying again.' });
+      return;
+    }
     const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
     const decoded = validateAndDecodeImage(dataUrl, {
       maxBytes: MAX_LOGO_BYTES,
@@ -2003,7 +2097,23 @@ async function createApp() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  const isProd = process.env.NODE_ENV === 'production';
+  // Global JSON error handler (prevents HTML stack traces on malformed JSON or oversized payloads)
+  app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      res.status(413).json({ error: 'Request payload is too large.' });
+      return;
+    }
+    if (err instanceof SyntaxError && err.status === 400) {
+      res.status(400).json({ error: 'Malformed JSON request body.' });
+      return;
+    }
+    res.status(500).json({ error: 'An unexpected server error occurred.' });
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -2013,8 +2123,21 @@ async function createApp() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: '1h',
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

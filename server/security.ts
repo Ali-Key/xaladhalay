@@ -149,6 +149,15 @@ export function verifyCsrfHeaderOrOrigin(req: Request): boolean {
     return true;
   }
 
+  const cookies = parseCookies(req.headers.cookie);
+  const hasSessionCookie = Boolean(cookies[SESSION_COOKIE_NAME]);
+
+  // Block explicit browser-flagged cross-site cookie-authenticated mutations
+  const secFetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+  if (hasSessionCookie && secFetchSite === 'cross-site') {
+    return false;
+  }
+
   const customHeader = req.headers['x-requested-with'];
   if (typeof customHeader === 'string' && customHeader.toLowerCase() === 'xmlhttprequest') {
     return true;
@@ -170,8 +179,7 @@ export function verifyCsrfHeaderOrOrigin(req: Request): boolean {
   }
 
   // Non-browser API clients without cookies are unaffected; cookie-carrying cross-site requests fail
-  const cookies = parseCookies(req.headers.cookie);
-  return !cookies[SESSION_COOKIE_NAME];
+  return !hasSessionCookie;
 }
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB

@@ -77,33 +77,6 @@ export type Permission =
   | 'manage_inquiries'
   | 'manage_content';
 
-const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
-  super_admin: [
-    'manage_users',
-    'manage_settings',
-    'view_audit_logs',
-    'publish_content',
-    'delete_content',
-    'manage_inquiries',
-    'manage_content',
-  ],
-  admin: [
-    'manage_users',
-    'publish_content',
-    'delete_content',
-    'manage_inquiries',
-    'manage_content',
-  ],
-  editor: [
-    'publish_content',
-    'delete_content',
-    'manage_inquiries',
-    'manage_content',
-  ],
-  contributor: ['manage_content'],
-  user: [],
-};
-
 interface PlatformContextValue {
   db: PlatformDatabase;
   currentUser: SafeUser | null;
@@ -225,7 +198,12 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }));
     try {
       const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-      if (iconLink && next.logoUrl && isSafeUrl(next.logoUrl)) {
+      if (
+        iconLink &&
+        next.logoUrl &&
+        isSafeUrl(next.logoUrl) &&
+        !next.logoUrl.startsWith('data:application/pdf')
+      ) {
         iconLink.href = next.logoUrl;
       }
     } catch {
@@ -266,7 +244,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const can = useCallback(
     (permission: Permission) => {
       if (!auth.user || !auth.user.active) return false;
-      return auth.hasPermission(permission) || ROLE_PERMISSIONS[auth.user.role]?.includes(permission) && auth.user.role === 'super_admin';
+      return auth.hasPermission(permission);
     },
     [auth]
   );
