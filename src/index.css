@@ -1,26 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  /* Official institutional colours (Xaladhalay Institute Logo Palette) */
-  --brand-blue: #28A8D8;
-  --brand-green: #08783D;
-  --brand-white: #FFFFFF;
-  --brand-neutral: #F4F7F6;
+  /* =====================================================================
+     60 / 30 / 10 INSTITUTIONAL PALETTE — Xaladhalay Institute
+     60% Neutral background  : #FFFFFF (main canvas & clean reading space)
+     30% Secondary surface   : #F4F7F6 (panels, cards, sidebars, neutral ink & borders)
+     10% Single primary accent: #08783D (Institutional Green — CTAs, active nav, links, focus)
+     All text pairings verified ≥ 4.5:1 WCAG 2.2 AA contrast on #FFFFFF and #F4F7F6.
+     ===================================================================== */
 
-  /* Accessible interaction & surface companions derived from official palette */
-  --brand-blue-dark: #0E6B8E;   /* Text links & white-on-blue primary buttons (5.98:1 on #FFF) */
-  --brand-blue-hover: #0B5E7D;  /* Hover state for accessible blue controls (7.21:1 on #FFF) */
-  --brand-blue-tint: #EAF6FB;
-  --brand-green-hover: #065F30; /* Hover state for green secondary controls (7.81:1 on #FFF) */
-  --brand-green-tint: #EBF4EF;
+  /* Core brand palette */
+  --brand-white: #FFFFFF;          /* 60% neutral background & primary surfaces */
+  --brand-neutral: #F4F7F6;        /* 30% secondary surface & subtle sections */
+  --brand-green: #08783D;          /* 10% single accent (5.58:1 on #FFF, 5.18:1 on #F4F7F6) */
+  --brand-blue: #28A8D8;           /* Emblem companion accent (decorative stripe & chart series only) */
 
-  /* Supporting interface colours */
-  --text-primary: #202B29;          /* 14.59:1 on #FFF, 13.54:1 on #F4F7F6 */
-  --text-secondary: #687572;        /* 4.80:1 on #FFF */
-  --text-secondary-strong: #525F5C; /* 6.18:1 on #F4F7F6 (WCAG AA on soft neutral surfaces) */
-  --border: #E4EBE8;
-  --border-strong: #C9D5D0;
-  --border-control: #758481;        /* 3.91:1 on #FFF (WCAG 2.2 SC 1.4.11) */
+  /* Accent interaction states (hover, active, tint) */
+  --brand-green-hover: #065F30;    /* Hover state (7.81:1 with #FFF, 6.97:1 on tint) */
+  --brand-green-active: #044824;   /* Active / pressed state (10.73:1 with #FFF) */
+  --brand-green-tint: #EBF4EF;     /* Subtle active nav & badge background */
+
+  /* Secondary emblem blue companions (restricted to semantic info & charts) */
+  --brand-blue-dark: #0E6B8E;      /* Accessible info text (5.98:1 on #FFF, 5.43:1 on tint) */
+  --brand-blue-hover: #0B5E7D;     /* Info link hover (7.21:1 on #FFF) */
+  --brand-blue-tint: #EAF6FB;      /* Info callout & badge background */
+
+  /* Neutral text & borders */
+  --text-primary: #202B29;         /* Primary text (14.59:1 on #FFF, 13.54:1 on #F4F7F6) */
+  --text-secondary: #5B6966;       /* Muted text (5.74:1 on #FFF, 5.33:1 on #F4F7F6) */
+  --text-secondary-strong: #4A5754;/* Secondary headings / table labels (7.00:1 on #F4F7F6) */
+  --border: #DCE4E1;               /* Decorative hairline dividers */
+  --border-strong: #B8C5C0;        /* Strong section dividers & dashed dropzones */
+  --border-control: #6E7F7B;       /* Form inputs & interactive control borders (4.21:1 on #FFF, 3.91:1 on #F4F7F6) */
+
+  /* Accessible disabled states (no low-contrast opacity fade) */
+  --surface-disabled: #E8EEEC;     /* Disabled button & readonly input background */
+  --text-disabled: #556360;        /* Disabled label text (5.35:1 on #E8EEEC, 6.29:1 on #FFF) */
+  --border-disabled: #B8C5C0;      /* Disabled control border */
+
+  /* Semantic status colours (all ≥ 4.5:1 AA against paired bg) */
+  --status-success: #08783D;       /* 4.97:1 on #EBF4EF */
+  --status-success-bg: #EBF4EF;
+  --status-warning: #7C4D00;       /* 6.57:1 on #FBF4E4 */
+  --status-warning-bg: #FBF4E4;
+  --status-danger: #9E1F1A;        /* 6.88:1 on #FCECEB */
+  --status-danger-bg: #FCECEB;
+  --status-info: #0E6B8E;          /* 5.43:1 on #EAF6FB */
+  --status-info-bg: #EAF6FB;
+
+  /* Overlay scrim (neutral-ink tinted backdrop) */
+  --scrim-overlay: rgb(32 43 41 / 0.55);
 
   /* Typography */
   --font-primary: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -40,39 +69,44 @@
 }
 
 @theme {
-  /* Institutional Brand Tokens */
+  /* Single Primary Accent Tokens */
+  --color-brand-green: var(--brand-green);
+  --color-brand-green-hover: var(--brand-green-hover);
+  --color-brand-green-active: var(--brand-green-active);
+  --color-brand-green-tint: var(--brand-green-tint);
+
+  /* Emblem Secondary Blue (semantic info & chart companion) */
   --color-brand-blue: var(--brand-blue);
   --color-brand-blue-dark: var(--brand-blue-dark);
   --color-brand-blue-hover: var(--brand-blue-hover);
   --color-brand-blue-tint: var(--brand-blue-tint);
 
-  --color-brand-green: var(--brand-green);
-  --color-brand-green-hover: var(--brand-green-hover);
-  --color-brand-green-tint: var(--brand-green-tint);
-
-  /* Neutral & Surface Tokens */
+  /* Neutral & Surface Tokens (60% / 30%) */
   --color-bg-page: var(--brand-white);
   --color-surface: var(--brand-white);
   --color-surface-muted: var(--brand-neutral);
   --color-surface-subtle: var(--brand-neutral);
+  --color-surface-disabled: var(--surface-disabled);
   --color-border-hairline: var(--border);
   --color-border-strong: var(--border-strong);
   --color-border-control: var(--border-control);
+  --color-border-disabled: var(--border-disabled);
   --color-ink: var(--text-primary);
   --color-ink-muted: var(--text-secondary);
   --color-ink-subtle: var(--text-secondary-strong);
+  --color-ink-disabled: var(--text-disabled);
 
-  /* Semantic Status Tokens (WCAG 2.2 AA+ verified) */
-  --color-status-success: var(--brand-green);
-  --color-status-success-bg: var(--brand-green-tint);
-  --color-status-warning: #7C4D00;
-  --color-status-warning-bg: #FBF4E4;
-  --color-status-danger: #9E1F1A;
-  --color-status-danger-bg: #FCECEB;
-  --color-status-info: var(--brand-blue-dark);
-  --color-status-info-bg: var(--brand-blue-tint);
+  /* Semantic Status Tokens */
+  --color-status-success: var(--status-success);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-info: var(--status-info);
+  --color-status-info-bg: var(--status-info-bg);
 
-  /* Typography: Inter as unified institutional typeface */
+  /* Typography */
   --font-display: var(--font-primary);
   --font-headline: var(--font-primary);
   --font-title: var(--font-primary);
@@ -101,15 +135,32 @@
     letter-spacing: -0.015em;
   }
 
-  /* Ensure form control boundaries meet WCAG 2.2 SC 1.4.11 (3:1 non-text contrast) */
+  /* Accessible control borders (≥ 3:1 non-text contrast) */
   input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
   select,
   textarea {
     border-color: var(--border-control);
   }
 
+  /* Accessible pressed & disabled states without washed-out text contrast */
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    background-color: var(--surface-disabled);
+    color: var(--text-disabled);
+    border-color: var(--border-disabled);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+
+  button.bg-brand-green:active:not(:disabled),
+  a.bg-brand-green:active {
+    background-color: var(--brand-green-active);
+  }
+
   :focus-visible {
-    outline: 2px solid var(--brand-blue-dark);
+    outline: 2px solid var(--brand-green);
     outline-offset: 2px;
   }
 

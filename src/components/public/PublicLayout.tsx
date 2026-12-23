@@ -3,16 +3,20 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
   ChevronDown,
   ExternalLink,
+  LogIn,
   Mail,
   MapPin,
   Menu,
   Phone,
   Search,
   ShieldCheck,
+  UserCircle2,
   X,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
-import { SafeImage } from '../SafeImage';
+import { WORK_AREAS } from '../../data/initialDatabase';
+import { BrandLogo } from '../ui/BrandLogo';
 import { isSafeUrl } from '../../utils/security';
 import { RouteSeo } from '../RouteSeo';
 import { BrandAccentBar } from '../ui/InstitutionalUI';
@@ -24,6 +28,7 @@ interface DropdownGroup {
 }
 
 export function PublicLayout() {
+  const { user, isAdminTier } = useAuth();
   const { db } = usePlatform();
   const s = db.siteSettings;
   const location = useLocation();
@@ -112,8 +117,12 @@ export function PublicLayout() {
       ? location.pathname.startsWith('/news') || location.pathname.startsWith('/gallery')
       : location.pathname.startsWith(to);
 
+  const segments = location.pathname.split('/').filter(Boolean);
+  const basePath = `/${segments[0] || ''}`;
+  const subSlug = segments[1];
+
   const pageTitleMap: Record<string, string> = {
-    '/': `${s.institutionName} | Somalia`,
+    '/': s.defaultSeoTitle || `${s.institutionName} | Somalia`,
     '/about': `About Us | ${s.shortName}`,
     '/our-work': `Focus Areas | ${s.shortName}`,
     '/research': `Research Directory | ${s.shortName}`,
@@ -129,8 +138,72 @@ export function PublicLayout() {
     '/privacy-policy': `Privacy Policy | ${s.shortName}`,
     '/terms': `Terms of Use | ${s.shortName}`,
   };
-  const basePath = `/${location.pathname.split('/')[1] || ''}`;
-  const seoTitle = pageTitleMap[basePath] ?? `${s.shortName} | Peace Studies & Reconciliation`;
+
+  let seoTitle = pageTitleMap[basePath] ?? `${s.shortName} | Peace Studies & Reconciliation`;
+  let seoDescription = s.defaultMetaDescription;
+
+  if (basePath === '/about' && subSlug) {
+    const aboutLabels: Record<string, string> = {
+      history: 'Origin & History',
+      'mission-vision': 'Mission & Vision',
+      values: 'Institutional Values',
+      leadership: 'Leadership & Governance',
+    };
+    if (aboutLabels[subSlug]) {
+      seoTitle = `${aboutLabels[subSlug]} | ${s.shortName}`;
+    }
+  } else if (basePath === '/our-work' && subSlug) {
+    const area = WORK_AREAS.find((w) => w.slug === subSlug);
+    if (area) {
+      seoTitle = `${area.title} | ${s.shortName}`;
+      seoDescription = area.tagline;
+    }
+  } else if (basePath === '/research' && subSlug) {
+    if (subSlug === 'ongoing' || subSlug === 'completed') {
+      seoTitle = `${subSlug === 'ongoing' ? 'Ongoing Research' : 'Completed Studies'} | ${s.shortName}`;
+    } else {
+      const project = db.researchProjects.find((r) => r.slug === subSlug && r.publishStatus === 'published');
+      if (project) {
+        seoTitle = `${project.title} | ${s.shortName}`;
+        seoDescription = project.summary;
+      }
+    }
+  } else if (basePath === '/publications' && subSlug) {
+    const cat = db.publicationCategories.find((c) => c.slug === subSlug);
+    if (cat) {
+      seoTitle = `${cat.name} | ${s.shortName}`;
+    } else {
+      const pub = db.publications.find((p) => p.slug === subSlug && p.status === 'published');
+      if (pub) {
+        seoTitle = `${pub.title} | ${s.shortName}`;
+        seoDescription = pub.abstract;
+      }
+    }
+  } else if (basePath === '/programs' && subSlug) {
+    const prog = db.programs.find((p) => p.slug === subSlug && p.publishStatus === 'published');
+    if (prog) {
+      seoTitle = `${prog.title} | ${s.shortName}`;
+      seoDescription = prog.summary;
+    }
+  } else if (basePath === '/news' && subSlug) {
+    const article = db.newsArticles.find((n) => n.slug === subSlug && n.status === 'published');
+    if (article) {
+      seoTitle = `${article.title} | ${s.shortName}`;
+      seoDescription = article.summary;
+    }
+  } else if (basePath === '/events' && subSlug) {
+    const ev = db.events.find((e) => e.slug === subSlug && e.publishStatus === 'published');
+    if (ev) {
+      seoTitle = `${ev.title} | ${s.shortName}`;
+      seoDescription = ev.description;
+    }
+  } else if (basePath === '/team' && subSlug) {
+    const member = db.teamMembers.find((t) => t.slug === subSlug && t.status === 'published');
+    if (member) {
+      seoTitle = `${member.name} | ${s.shortName}`;
+      seoDescription = member.biography;
+    }
+  }
 
   const renderDropdown = (group: DropdownGroup, widthClass = 'w-56') => (
     <div
@@ -146,8 +219,8 @@ export function PublicLayout() {
         aria-expanded={openMenu === group.label}
         className={`inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap py-1 border-b-2 transition-colors cursor-pointer ${
           isActive(group.to)
-            ? 'text-brand-blue-dark border-brand-blue'
-            : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+            ? 'text-brand-green border-brand-green'
+            : 'text-ink-muted border-transparent hover:text-brand-green'
         }`}
       >
         <span>{group.label}</span>
@@ -162,7 +235,7 @@ export function PublicLayout() {
                 to={item.to}
                 aria-current={location.pathname === item.to ? 'page' : undefined}
                 onClick={() => setOpenMenu(null)}
-                className="block px-4 py-2 text-sm text-ink-muted hover:bg-surface-muted hover:text-brand-blue-dark transition-colors"
+                className="block px-4 py-2 text-sm text-ink-muted hover:bg-surface-muted hover:text-brand-green transition-colors"
               >
                 {item.label}
               </Link>
@@ -177,12 +250,12 @@ export function PublicLayout() {
     <div className="min-h-screen flex flex-col bg-bg-page text-ink">
       <RouteSeo
         title={seoTitle}
-        description={s.footerDescription}
+        description={seoDescription.slice(0, 160)}
         canonicalPath={location.pathname}
       />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-blue-dark focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-green focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
       >
         Skip to main content
       </a>
@@ -197,26 +270,57 @@ export function PublicLayout() {
             </span>
             <a
               href={`mailto:${s.email}`}
-              className="inline-flex items-center gap-1.5 hover:text-brand-blue-dark hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 hover:text-brand-green hover:underline whitespace-nowrap"
             >
-              <Mail className="w-3.5 h-3.5 text-brand-blue-dark" aria-hidden="true" />
+              <Mail className="w-3.5 h-3.5 text-brand-green" aria-hidden="true" />
               {s.email}
             </a>
             <a
               href={`tel:${s.phone.replace(/\s+/g, '')}`}
-              className="hidden sm:inline-flex items-center gap-1.5 font-mono tabular-nums hover:text-brand-blue-dark hover:underline whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 font-mono tabular-nums hover:text-brand-green hover:underline whitespace-nowrap"
             >
               <Phone className="w-3.5 h-3.5 text-brand-green" aria-hidden="true" />
               {s.phone}
             </a>
           </div>
-          <Link
-            to="/admin"
-            className="inline-flex items-center gap-1.5 font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline whitespace-nowrap"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            Admin Portal
-          </Link>
+          <div className="flex items-center gap-4">
+            {user ? (
+              isAdminTier ? (
+                <>
+                  <Link
+                    to="/admin/profile"
+                    className="inline-flex items-center gap-1.5 font-medium text-ink-muted hover:text-brand-green hover:underline whitespace-nowrap"
+                  >
+                    <UserCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    My Profile
+                  </Link>
+                  <Link
+                    to="/admin"
+                    className="inline-flex items-center gap-1.5 font-semibold text-brand-green hover:text-brand-green-hover hover:underline whitespace-nowrap"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Admin Portal
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center gap-1.5 font-semibold text-brand-green hover:text-brand-green-hover hover:underline whitespace-nowrap"
+                >
+                  <UserCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Dashboard
+                </Link>
+              )
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1.5 font-medium text-brand-green hover:text-brand-green-hover hover:underline whitespace-nowrap"
+              >
+                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                Sign In
+              </Link>
+            )}
+          </div>
         </div>
       </div>
 
@@ -226,19 +330,16 @@ export function PublicLayout() {
         className="sticky top-0 z-40 bg-surface/95 backdrop-blur-xs border-b border-border-hairline"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-3 shrink-0 group">
-            <SafeImage
-              src={s.logoUrl}
-              alt={`${s.shortName} Emblem`}
+          <Link to="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink group">
+            <BrandLogo
               eager
-              className="w-10 h-10 object-contain rounded-sm border border-border-hairline bg-surface p-0.5"
-              fallbackTitle="XI"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-sm border border-border-hairline bg-surface p-0.5"
             />
-            <span className="flex flex-col leading-tight">
-              <span className="font-headline text-base font-bold text-ink group-hover:text-brand-green transition-colors whitespace-nowrap">
+            <span className="flex flex-col leading-tight min-w-0">
+              <span className="font-headline text-sm sm:text-base font-bold text-ink group-hover:text-brand-green transition-colors truncate">
                 {s.shortName}
               </span>
-              <span className="text-[11px] font-medium text-ink-muted whitespace-nowrap">
+              <span className="hidden min-[380px]:block text-[11px] font-medium text-ink-muted truncate">
                 {s.tagline}
               </span>
             </span>
@@ -254,8 +355,8 @@ export function PublicLayout() {
               aria-current={location.pathname === '/' ? 'page' : undefined}
               className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
                 location.pathname === '/'
-                  ? 'text-brand-blue-dark border-brand-blue'
-                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+                  ? 'text-brand-green border-brand-green'
+                  : 'text-ink-muted border-transparent hover:text-brand-green'
               }`}
             >
               Home
@@ -268,8 +369,8 @@ export function PublicLayout() {
               aria-current={isActive('/programs') ? 'page' : undefined}
               className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
                 isActive('/programs')
-                  ? 'text-brand-blue-dark border-brand-blue'
-                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+                  ? 'text-brand-green border-brand-green'
+                  : 'text-ink-muted border-transparent hover:text-brand-green'
               }`}
             >
               Programs
@@ -282,8 +383,8 @@ export function PublicLayout() {
               aria-current={isActive('/events') ? 'page' : undefined}
               className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
                 isActive('/events')
-                  ? 'text-brand-blue-dark border-brand-blue'
-                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+                  ? 'text-brand-green border-brand-green'
+                  : 'text-ink-muted border-transparent hover:text-brand-green'
               }`}
             >
               Events
@@ -293,8 +394,8 @@ export function PublicLayout() {
               aria-current={isActive('/contact') ? 'page' : undefined}
               className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
                 isActive('/contact')
-                  ? 'text-brand-blue-dark border-brand-blue'
-                  : 'text-ink-muted border-transparent hover:text-brand-blue-dark'
+                  ? 'text-brand-green border-brand-green'
+                  : 'text-ink-muted border-transparent hover:text-brand-green'
               }`}
             >
               Contact
@@ -305,13 +406,13 @@ export function PublicLayout() {
             <Link
               to="/search"
               aria-label="Search website"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-md border border-border-control text-ink hover:bg-surface-muted hover:text-brand-blue-dark transition-colors"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-md border border-border-control text-ink hover:bg-surface-muted hover:text-brand-green transition-colors"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
             </Link>
             <Link
               to="/contact?mode=partnership"
-              className="hidden sm:inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover transition-colors whitespace-nowrap"
             >
               Partner With Us
             </Link>
@@ -374,15 +475,41 @@ export function PublicLayout() {
                     {link.label}
                   </Link>
                 ))}
-                <Link
-                  to="/admin"
-                  className="px-3 py-2.5 rounded-md text-sm font-medium text-brand-blue-dark hover:bg-brand-blue-tint"
-                >
-                  Admin Portal
-                </Link>
+                {user ? (
+                  isAdminTier ? (
+                    <>
+                      <Link
+                        to="/admin/profile"
+                        className="px-3 py-2.5 rounded-md text-sm font-medium text-brand-green hover:bg-brand-green-tint"
+                      >
+                        My Profile
+                      </Link>
+                      <Link
+                        to="/admin"
+                        className="px-3 py-2.5 rounded-md text-sm font-semibold text-brand-green hover:bg-brand-green-tint"
+                      >
+                        Admin Portal
+                      </Link>
+                    </>
+                  ) : (
+                    <Link
+                      to="/dashboard"
+                      className="px-3 py-2.5 rounded-md text-sm font-medium text-brand-green hover:bg-brand-green-tint"
+                    >
+                      Dashboard
+                    </Link>
+                  )
+                ) : (
+                  <Link
+                    to="/login"
+                    className="px-3 py-2.5 rounded-md text-sm font-medium text-brand-green hover:bg-brand-green-tint"
+                  >
+                    Sign In
+                  </Link>
+                )}
                 <Link
                   to="/contact?mode=partnership"
-                  className="mt-3 inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover"
+                  className="mt-3 inline-flex items-center justify-center px-4 h-11 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover"
                 >
                   Partner With Us
                 </Link>
@@ -402,19 +529,14 @@ export function PublicLayout() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <SafeImage
-                src={s.logoUrl}
-                alt={`${s.shortName} Emblem`}
-                className="w-10 h-10 object-contain rounded-sm bg-surface p-0.5"
-                fallbackTitle="XI"
-              />
+              <BrandLogo className="w-10 h-10 rounded-sm bg-surface p-0.5" />
               <span className="font-headline text-base font-bold">{s.shortName}</span>
             </div>
             <p className="text-sm text-white/80 leading-relaxed">{s.footerDescription}</p>
           </div>
 
           <div className="flex flex-col gap-2.5 text-sm">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/75 mb-1">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/80 mb-1">
               Institution
             </h2>
             <Link to="/about" className="text-white/85 hover:text-white hover:underline">About Us</Link>
@@ -426,7 +548,7 @@ export function PublicLayout() {
           </div>
 
           <div className="flex flex-col gap-2.5 text-sm">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/75 mb-1">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/80 mb-1">
               Research & Archive
             </h2>
             <Link to="/research" className="text-white/85 hover:text-white hover:underline">Research Directory</Link>
@@ -435,11 +557,15 @@ export function PublicLayout() {
             <Link to="/events" className="text-white/85 hover:text-white hover:underline">Events</Link>
             <Link to="/search" className="text-white/85 hover:text-white hover:underline">Search Archive</Link>
             <Link to="/faq" className="text-white/85 hover:text-white hover:underline">FAQ</Link>
-            <Link to="/admin" className="text-white/85 hover:text-white hover:underline">Administration Portal</Link>
+            {user && !isAdminTier ? (
+              <Link to="/dashboard" className="text-white/85 hover:text-white hover:underline">Dashboard</Link>
+            ) : (
+              <Link to="/admin" className="text-white/85 hover:text-white hover:underline">Administration Portal</Link>
+            )}
           </div>
 
           <div className="flex flex-col gap-2 text-sm">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/75 mb-1">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/80 mb-1">
               Official Contact
             </h2>
             <p className="text-white/90">{s.location}</p>
@@ -447,7 +573,7 @@ export function PublicLayout() {
               {s.email}
             </a>
             <p className="font-mono text-xs tabular-nums text-white/90">{s.phone}</p>
-            <p className="text-xs text-white/75 pt-1">{s.website}</p>
+            <p className="text-xs text-white/80 pt-1">{s.website}</p>
             {s.socialLinks.facebook && isSafeUrl(s.socialLinks.facebook) && (
               <a
                 href={s.socialLinks.facebook}
@@ -468,7 +594,7 @@ export function PublicLayout() {
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-4 text-xs text-white/75">
+        <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-4 text-xs text-white/80">
           <p>© {new Date().getFullYear()} {s.institutionName}. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <Link to="/privacy-policy" className="hover:text-white hover:underline">

@@ -8,7 +8,7 @@ export function StatusBadge({ status }: { status: PublishStatus | string }) {
   if (s === 'published' || s === 'active' || s === 'completed' || s === 'responded') {
     cls = 'bg-status-success-bg text-status-success border-brand-green/30';
   } else if (s === 'ongoing' || s === 'in_review' || s === 'upcoming' || s === 'new') {
-    cls = 'bg-status-info-bg text-status-info border-brand-blue-dark/25';
+    cls = 'bg-status-info-bg text-status-info border-brand-green/25';
   } else if (s === 'draft' || s === 'planned') {
     cls = 'bg-status-warning-bg text-status-warning border-status-warning/30';
   } else if (s === 'archived' || s === 'cancelled') {
@@ -19,7 +19,7 @@ export function StatusBadge({ status }: { status: PublishStatus | string }) {
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-sm border text-[11px] font-semibold capitalize whitespace-nowrap ${cls}`}
     >
-      {status.replace('_', ' ')}
+      {status.replace(/_/g, ' ')}
     </span>
   );
 }
@@ -88,7 +88,7 @@ export function AdminModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4"
       onClick={onClose}
     >
       <div

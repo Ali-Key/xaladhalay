@@ -9,8 +9,8 @@ export interface BreadcrumbItem {
 export function BrandAccentBar({ className = '' }: { className?: string }) {
   return (
     <div className={`grid grid-cols-2 h-[3px] shrink-0 ${className}`} aria-hidden="true">
-      <div className="bg-brand-blue" />
       <div className="bg-brand-green" />
+      <div className="bg-brand-blue" />
     </div>
   );
 }
@@ -25,7 +25,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
         <span key={`${item.label}-${idx}`} className="inline-flex items-center gap-2">
           {idx > 0 && <span aria-hidden="true">/</span>}
           {item.to ? (
-            <Link to={item.to} className="hover:text-brand-blue-dark transition-colors">
+            <Link to={item.to} className="hover:text-brand-green transition-colors">
               {item.label}
             </Link>
           ) : (
@@ -135,7 +135,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="w-full rounded-md border border-border-control bg-surface pl-9 pr-3 py-2 text-xs text-ink font-normal placeholder:text-ink-subtle focus:border-brand-blue-dark"
+        className="w-full rounded-md border border-border-control bg-surface pl-9 pr-3 py-2 text-xs text-ink font-normal placeholder:text-ink-subtle focus:border-brand-green"
       />
     </div>
   );
@@ -159,7 +159,7 @@ export function Pagination({
         type="button"
         disabled={page <= 1}
         onClick={() => onPageChange(Math.max(1, page - 1))}
-        className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink hover:bg-surface-muted disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border-disabled cursor-pointer disabled:cursor-not-allowed"
       >
         Previous
       </button>
@@ -170,7 +170,7 @@ export function Pagination({
         type="button"
         disabled={page >= totalPages}
         onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-        className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        className="px-3.5 py-2 rounded-md border border-border-control bg-surface text-xs font-semibold text-ink hover:bg-surface-muted disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border-disabled cursor-pointer disabled:cursor-not-allowed"
       >
         Next
       </button>

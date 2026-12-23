@@ -45,7 +45,7 @@ export function AdminProgramsModule() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchInput value={query} onChange={setQuery} placeholder="Search programs..." ariaLabel="Search programs" className="flex-1 max-w-xs" />
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer">
           <Plus className="w-4 h-4" /> New Program
         </button>
       </div>
@@ -116,7 +116,7 @@ export function AdminProgramsModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save</button>
             </div>
           </form>
         </AdminModal>
@@ -158,7 +158,7 @@ export function AdminEventsModule() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchInput value={query} onChange={setQuery} placeholder="Search events..." ariaLabel="Search events" className="flex-1 max-w-xs" />
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Schedule Event
         </button>
       </div>
@@ -232,7 +232,7 @@ export function AdminEventsModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-control font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Event</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Event</button>
             </div>
           </form>
         </AdminModal>
@@ -265,7 +265,7 @@ export function AdminGalleryModule() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex justify-end">
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Add Gallery Item
         </button>
       </div>
@@ -319,7 +319,7 @@ export function AdminGalleryModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-control font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Item</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Item</button>
             </div>
           </form>
         </AdminModal>
@@ -374,7 +374,7 @@ export function AdminTeamModule() {
             Only <strong>published</strong> profiles appear publicly.
           </p>
         </div>
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Add Profile
         </button>
       </div>
@@ -432,7 +432,7 @@ export function AdminTeamModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Profile</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Profile</button>
             </div>
           </form>
         </AdminModal>
@@ -465,12 +465,12 @@ export function AdminMessagesModule() {
         </div>
       ) : (
         db.contactMessages.map((msg) => (
-          <div key={msg.id} className={`bg-surface border rounded-lg p-5 flex flex-col gap-3 ${msg.read ? 'border-border-hairline' : 'border-brand-blue'}`}>
+          <div key={msg.id} className={`bg-surface border rounded-lg p-5 flex flex-col gap-3 ${msg.read ? 'border-border-hairline' : 'border-brand-green'}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-ink">
                   {msg.subject}
-                  {!msg.read && <span className="ml-2 text-brand-blue-dark">(Unread)</span>}
+                  {!msg.read && <span className="ml-2 text-brand-green">(Unread)</span>}
                 </p>
                 <p className="text-xs text-ink-muted mt-0.5">
                   {msg.senderName} · {msg.email} · <span className="tabular-nums">{formatDateShort(msg.submittedAt)}</span>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { isSafeUrl } from '../utils/security';
 
@@ -18,6 +18,10 @@ export function SafeImage({
   eager = false,
 }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed || !src || !isSafeUrl(src)) {
     return (

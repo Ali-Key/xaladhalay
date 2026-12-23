@@ -1,0 +1,2031 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import dotenv from 'dotenv';
+import { z } from 'zod';
+import {
+  UPLOADS_DIR,
+  countActiveSuperAdmins,
+  countAllSuperAdmins,
+  db,
+  ensureUniqueUsername,
+  formatSiteSettingsResponse,
+  formatUserResponse,
+  getRolePermissions,
+  getSiteSettingsRow,
+  getUserWithProfileById,
+  initDatabase,
+  removeAvatarFileIfLocal,
+  writeAuditLog,
+  type UserWithProfileRow,
+} from './server/db.ts';
+import {
+  ADMIN_TIER_ROLES,
+  LOCKOUT_MS,
+  MAX_FAILED_LOGINS,
+  MAX_LOGO_BYTES,
+  RESET_TOKEN_TTL_MS,
+  SESSION_TTL_MS,
+  VERIFY_TOKEN_TTL_MS,
+  checkRateLimit,
+  clearSessionCookie,
+  equalizeLoginTiming,
+  extractSessionToken,
+  generateId,
+  generateOpaqueToken,
+  getClientIp,
+  hashPassword,
+  hashToken,
+  isHttpsRequest,
+  maskEmail,
+  sanitizeUsernameBase,
+  setSessionCookie,
+  validateAndDecodeAvatar,
+  validateAndDecodeImage,
+  verifyCsrfHeaderOrOrigin,
+  verifyPassword,
+  type AccountStatus,
+  type RoleSlug,
+} from './server/security.ts';
+
+dotenv.config();
+
+initDatabase();
+
+/**
+ * If server-side bootstrap environment variables are configured, ensure the
+ * configured Super Admin exists (never uses hardcoded fallback passwords).
+ */
+function ensureEnvBootstrapAdmin(): void {
+  const email = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  const fullName = process.env.ADMIN_BOOTSTRAP_NAME?.trim() || 'Super Administrator';
+  if (!email || !password || password.length < 8) return;
+
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as
+    | { id: string }
+    | undefined;
+  const { hash, salt } = hashPassword(password);
+  const now = new Date().toISOString();
+
+  if (existing) {
+    db.prepare(
+      `UPDATE users SET password_hash = ?, password_salt = ?, role_slug = 'super_admin', status = 'active', updated_at = ? WHERE id = ?`
+    ).run(hash, salt, now, existing.id);
+    return;
+  }
+
+  const id = generateId('usr');
+  const username = ensureUniqueUsername(sanitizeUsernameBase(email.split('@')[0] || 'admin'));
+  db.exec('BEGIN');
+  try {
+    db.prepare(`
+      INSERT INTO users (id, email, username, password_hash, password_salt, role_slug, status, email_verified, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'super_admin', 'active', 1, ?, ?)
+    `).run(id, email, username, hash, salt, now, now);
+    db.prepare(`
+      INSERT INTO profiles (user_id, full_name, position, updated_at)
+      VALUES (?, ?, 'Super Administrator', ?)
+    `).run(id, fullName.slice(0, 120), now);
+    writeAuditLog({
+      actorUserId: id,
+      actorName: fullName,
+      actorRole: 'super_admin',
+      action: 'create',
+      entityType: 'user',
+      entityId: id,
+      summary: 'Super Admin account synchronized from server environment configuration.',
+    });
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+ensureEnvBootstrapAdmin();
+
+interface AuthenticatedRequest extends Request {
+  authUser?: ReturnType<typeof formatUserResponse>;
+  authSessionId?: string;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+const PHONE_RE = /^[0-9+\-()\s]{0,30}$/;
+
+const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE, 'Please enter a valid email address.'),
+  password: z.string().min(1, 'Password is required.').max(128),
+  portal: z.enum(['user', 'admin']).optional().default('user'),
+});
+
+const setupAdminSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(120),
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE, 'Please enter a valid email address.'),
+  password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+});
+
+const profileUpdateSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(120),
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(USERNAME_RE, 'Username must be 3–32 characters (letters, numbers, dot, underscore, or hyphen).'),
+  phone: z.string().trim().max(30).regex(PHONE_RE, 'Invalid phone number format.').default(''),
+  country: z.string().trim().max(80).default(''),
+  city: z.string().trim().max(80).default(''),
+  organization: z.string().trim().max(160).default(''),
+  position: z.string().trim().max(120).default(''),
+  bio: z.string().trim().max(1500).default(''),
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE, 'Please enter a valid email address.').optional(),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required.').max(128),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(128),
+});
+
+const adminCreateUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  username: z.string().trim().toLowerCase().regex(USERNAME_RE).optional(),
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE),
+  password: z.string().min(8).max(128),
+  role: z.enum(['super_admin', 'admin', 'editor', 'contributor', 'user']).default('user'),
+  position: z.string().trim().max(120).optional(),
+  organization: z.string().trim().max(160).optional(),
+  phone: z.string().trim().max(30).regex(PHONE_RE).optional(),
+  country: z.string().trim().max(80).optional(),
+  city: z.string().trim().max(80).optional(),
+});
+
+const adminUpdateUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  username: z.string().trim().toLowerCase().regex(USERNAME_RE).optional(),
+  phone: z.string().trim().max(30).regex(PHONE_RE).optional(),
+  country: z.string().trim().max(80).optional(),
+  city: z.string().trim().max(80).optional(),
+  organization: z.string().trim().max(160).optional(),
+  position: z.string().trim().max(120).optional(),
+  bio: z.string().trim().max(1500).optional(),
+});
+
+const adminRoleSchema = z.object({
+  role: z.enum(['super_admin', 'admin', 'editor', 'contributor', 'user']),
+});
+
+const adminStatusSchema = z.object({
+  status: z.enum(['active', 'suspended', 'deactivated']),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE, 'Please enter a valid email address.'),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(16).max(256),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+});
+
+const verifyTokenSchema = z.object({
+  token: z.string().trim().min(16).max(256),
+});
+
+const rolePermissionsSchema = z.object({
+  permissions: z.array(z.string().trim().min(1).max(60)).max(50),
+});
+
+function isOptionalHttpUrl(val: string): boolean {
+  if (!val) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+const siteSettingsSchema = z.object({
+  institutionName: z.string().trim().min(2, 'Institution name is required.').max(160),
+  shortName: z.string().trim().min(2, 'Short brand name is required.').max(80),
+  tagline: z.string().trim().max(160).default(''),
+  location: z.string().trim().max(120).default(''),
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE, 'Please provide a valid institutional email address.'),
+  phone: z.string().trim().max(40).default(''),
+  website: z
+    .string()
+    .trim()
+    .max(254)
+    .refine(isOptionalHttpUrl, 'Website URL must start with https:// or http://.')
+    .default(''),
+  footerDescription: z.string().trim().max(500).default(''),
+  defaultSeoTitle: z.string().trim().max(160).optional(),
+  defaultMetaDescription: z.string().trim().max(320).optional(),
+  socialLinks: z
+    .object({
+      twitter: z.string().trim().max(300).refine(isOptionalHttpUrl, 'Twitter URL must start with https:// or http://.').optional(),
+      linkedin: z.string().trim().max(300).refine(isOptionalHttpUrl, 'LinkedIn URL must start with https:// or http://.').optional(),
+      facebook: z.string().trim().max(300).refine(isOptionalHttpUrl, 'Facebook URL must start with https:// or http://.').optional(),
+      youtube: z.string().trim().max(300).refine(isOptionalHttpUrl, 'YouTube URL must start with https:// or http://.').optional(),
+    })
+    .optional(),
+});
+
+function createSession(req: Request, res: Response, userId: string): { token: string; sessionId: string } {
+  const token = generateOpaqueToken(32);
+  const tokenHash = hashToken(token);
+  const sessionId = generateId('ses');
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+
+  db.prepare(`
+    INSERT INTO sessions (id, token_hash, user_id, ip_address, user_agent, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    sessionId,
+    tokenHash,
+    userId,
+    getClientIp(req),
+    String(req.headers['user-agent'] ?? '').slice(0, 250),
+    now.toISOString(),
+    expiresAt.toISOString()
+  );
+
+  setSessionCookie(req, res, token);
+  return { token, sessionId };
+}
+
+function resolveAuthenticatedUser(req: Request): {
+  user: ReturnType<typeof formatUserResponse>;
+  sessionId: string;
+} | null {
+  const token = extractSessionToken(req);
+  if (!token) return null;
+  const tokenHash = hashToken(token);
+
+  const session = db
+    .prepare(`
+      SELECT id, user_id, expires_at, revoked_at
+      FROM sessions
+      WHERE token_hash = ?
+    `)
+    .get(tokenHash) as
+    | { id: string; user_id: string; expires_at: string; revoked_at: string | null }
+    | undefined;
+
+  if (!session || session.revoked_at) return null;
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?').run(new Date().toISOString(), session.id);
+    return null;
+  }
+
+  const row = getUserWithProfileById(session.user_id);
+  if (!row || row.status !== 'active') return null;
+
+  return { user: formatUserResponse(row), sessionId: session.id };
+}
+
+function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const resolved = resolveAuthenticatedUser(req);
+  if (!resolved) {
+    res.status(401).json({ error: 'Authentication required. Please sign in to continue.' });
+    return;
+  }
+  req.authUser = resolved.user;
+  req.authSessionId = resolved.sessionId;
+  next();
+}
+
+function requireAdminTier(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const resolved = resolveAuthenticatedUser(req);
+  if (!resolved) {
+    res.status(401).json({ error: 'Authentication required. Please sign in to the Admin Portal.' });
+    return;
+  }
+  if (!resolved.user.isAdminTier || !ADMIN_TIER_ROLES.has(resolved.user.role)) {
+    writeAuditLog({
+      actorUserId: resolved.user.id,
+      actorName: resolved.user.fullName,
+      actorRole: resolved.user.role,
+      action: 'access_denied',
+      entityType: 'admin_api',
+      summary: `Blocked non-admin access attempt to ${req.method} ${req.path}`,
+      ipAddress: getClientIp(req),
+    });
+    res.status(403).json({
+      error: '403 Forbidden: Administrative privileges are required to access this resource.',
+    });
+    return;
+  }
+  req.authUser = resolved.user;
+  req.authSessionId = resolved.sessionId;
+  next();
+}
+
+function requirePermission(permission: string) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    const user = req.authUser;
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (user.role === 'super_admin' || user.permissions.includes(permission)) {
+      next();
+      return;
+    }
+    res.status(403).json({
+      error: `403 Forbidden: Your role (${user.roleName}) lacks permission (${permission}).`,
+    });
+  };
+}
+
+function saveAvatarBuffer(buffer: Buffer, ext: 'jpg' | 'png' | 'webp'): string {
+  const fileName = `${generateId('avt').slice(4)}.${ext}`;
+  const target = path.resolve(UPLOADS_DIR, fileName);
+  if (!target.startsWith(UPLOADS_DIR + path.sep)) {
+    throw new Error('Invalid upload path.');
+  }
+  fs.writeFileSync(target, buffer);
+  return `/api/uploads/${fileName}`;
+}
+
+function formatZodError(err: z.ZodError): string {
+  return err.issues[0]?.message ?? 'Invalid input provided.';
+}
+
+async function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  // Security headers + strict same-origin CORS (no wildcard on authenticated APIs)
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isHttpsRequest(req)) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    const origin = req.headers.origin;
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    if (typeof origin === 'string' && host) {
+      try {
+        if (new URL(origin).host.toLowerCase() === host) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+          res.setHeader('Vary', 'Origin');
+        }
+      } catch {
+        // Ignore malformed Origin headers
+      }
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  // Safe uploaded profile photo route (path-confined, extension-validated)
+  app.get('/api/uploads/:filename', (req, res) => {
+    const filename = String(req.params.filename ?? '');
+    if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(filename)) {
+      res.status(404).end();
+      return;
+    }
+    const resolved = path.resolve(UPLOADS_DIR, filename);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).end();
+      return;
+    }
+    const ext = filename.split('.').pop();
+    const mime =
+      ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    res.setHeader('Content-Type', mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(resolved);
+  });
+
+  // Image upload endpoints need a larger JSON cap (base64 overhead for 2 MB images)
+  const avatarJson = express.json({ limit: '3.5mb' });
+  app.use('/api/profile/avatar', avatarJson);
+  app.use('/api/admin/users/:id/avatar', avatarJson);
+  app.use('/api/admin/settings/logo', avatarJson);
+
+  // Default tight JSON cap for all other API endpoints
+  app.use('/api', express.json({ limit: '256kb' }));
+
+  // CSRF check on cookie-authenticated mutations
+  app.use('/api', (req, res, next) => {
+    if (!verifyCsrfHeaderOrOrigin(req)) {
+      res.status(403).json({ error: 'Cross-site request blocked.' });
+      return;
+    }
+    next();
+  });
+
+  /* ==================== PUBLIC BRANDING / SITE SETTINGS ==================== */
+
+  app.get('/api/settings', (_req, res) => {
+    const row = getSiteSettingsRow();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json({ siteSettings: formatSiteSettingsResponse(row) });
+  });
+
+  /* ==================== PUBLIC AUTH ENDPOINTS ==================== */
+
+  app.get('/api/auth/setup-status', (_req, res) => {
+    const hasEnvBootstrap = Boolean(
+      process.env.ADMIN_BOOTSTRAP_EMAIL && process.env.ADMIN_BOOTSTRAP_PASSWORD
+    );
+    res.json({
+      needsAdminSetup: countAllSuperAdmins() === 0 && !hasEnvBootstrap,
+    });
+  });
+
+  app.post('/api/auth/setup-super-admin', (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit('setup', ip, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many requests. Please try again later.' });
+      return;
+    }
+    const parsed = setupAdminSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const { fullName, email, password } = parsed.data;
+    const { hash, salt } = hashPassword(password);
+    const now = new Date().toISOString();
+    const id = generateId('usr');
+    const username = ensureUniqueUsername(sanitizeUsernameBase(email.split('@')[0] || 'admin'));
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      if (countAllSuperAdmins() > 0) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ error: 'A Super Administrator account has already been initialized.' });
+        return;
+      }
+      const existingEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+      if (existingEmail) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ error: 'An account with this email already exists.' });
+        return;
+      }
+
+      db.prepare(`
+        INSERT INTO users (id, email, username, password_hash, password_salt, role_slug, status, email_verified, created_at, updated_at, last_login_at)
+        VALUES (?, ?, ?, ?, ?, 'super_admin', 'active', 1, ?, ?, ?)
+      `).run(id, email, username, hash, salt, now, now, now);
+
+      db.prepare(`
+        INSERT INTO profiles (user_id, full_name, position, updated_at)
+        VALUES (?, ?, 'Super Administrator', ?)
+      `).run(id, fullName, now);
+
+      writeAuditLog({
+        actorUserId: id,
+        actorName: fullName,
+        actorRole: 'super_admin',
+        action: 'setup_super_admin',
+        entityType: 'user',
+        entityId: id,
+        summary: `Initial Super Administrator claimed (${maskEmail(email)}).`,
+        ipAddress: ip,
+      });
+
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback failure if transaction closed
+      }
+      res.status(500).json({ error: 'Unable to initialize Super Administrator account.' });
+      return;
+    }
+
+    const { token } = createSession(req, res, id);
+    const userRow = getUserWithProfileById(id)!;
+    res.status(201).json({ user: formatUserResponse(userRow), token });
+  });
+
+  // Public self-registration is disabled; accounts must be provisioned by authorised administrators
+  app.post('/api/auth/register', (req, res) => {
+    const ip = getClientIp(req);
+    writeAuditLog({
+      actorUserId: null,
+      actorName: 'Public Visitor',
+      actorRole: 'anonymous',
+      action: 'access_denied',
+      entityType: 'auth',
+      summary: 'Blocked disabled public registration attempt on /api/auth/register.',
+      ipAddress: ip,
+    });
+    res.status(403).json({
+      error: 'Public self-registration is disabled. Accounts are provisioned by authorised institutional administrators.',
+    });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit('login', ip, 20, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many sign-in attempts from this network. Please wait before trying again.' });
+      return;
+    }
+
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const { email, password, portal } = parsed.data;
+    const found = db
+      .prepare(`
+        SELECT u.id, u.email, u.password_hash, u.password_salt, u.role_slug, u.status,
+               u.failed_login_attempts, u.locked_until, r.is_admin_tier, p.full_name
+        FROM users u
+        JOIN roles r ON r.slug = u.role_slug
+        JOIN profiles p ON p.user_id = u.id
+        WHERE u.email = ?
+      `)
+      .get(email) as
+      | {
+          id: string;
+          email: string;
+          password_hash: string;
+          password_salt: string;
+          role_slug: RoleSlug;
+          status: AccountStatus;
+          failed_login_attempts: number;
+          locked_until: string | null;
+          is_admin_tier: number;
+          full_name: string;
+        }
+      | undefined;
+
+    if (!found) {
+      equalizeLoginTiming(password);
+      res.status(401).json({ error: 'Invalid email address or password.' });
+      return;
+    }
+
+    if (found.locked_until && new Date(found.locked_until).getTime() > Date.now()) {
+      const waitMins = Math.max(
+        1,
+        Math.ceil((new Date(found.locked_until).getTime() - Date.now()) / 60000)
+      );
+      res.status(429).json({
+        error: `Account temporarily locked after repeated failed attempts. Try again in ${waitMins} minute(s).`,
+      });
+      return;
+    }
+
+    const valid = verifyPassword(password, found.password_salt, found.password_hash);
+    if (!valid) {
+      const nextAttempts = found.failed_login_attempts + 1;
+      const shouldLock = nextAttempts >= MAX_FAILED_LOGINS;
+      const lockUntil = shouldLock ? new Date(Date.now() + LOCKOUT_MS).toISOString() : null;
+      db.prepare(`
+        UPDATE users
+        SET failed_login_attempts = ?, locked_until = ?, updated_at = ?
+        WHERE id = ?
+      `).run(shouldLock ? 0 : nextAttempts, lockUntil, new Date().toISOString(), found.id);
+
+      if (shouldLock) {
+        writeAuditLog({
+          actorUserId: found.id,
+          actorName: found.full_name,
+          actorRole: found.role_slug,
+          action: 'account_locked',
+          entityType: 'user',
+          entityId: found.id,
+          summary: `Account locked for 15 minutes after ${MAX_FAILED_LOGINS} failed sign-in attempts.`,
+          ipAddress: ip,
+        });
+      }
+      res.status(401).json({ error: 'Invalid email address or password.' });
+      return;
+    }
+
+    if (found.status !== 'active') {
+      res.status(403).json({
+        error:
+          found.status === 'suspended'
+            ? 'This account has been suspended. Please contact the institute administrator.'
+            : 'This account has been deactivated.',
+      });
+      return;
+    }
+
+    // Strict portal separation: ordinary users cannot sign in via Admin Portal
+    if (portal === 'admin' && found.is_admin_tier !== 1) {
+      writeAuditLog({
+        actorUserId: found.id,
+        actorName: found.full_name,
+        actorRole: found.role_slug,
+        action: 'access_denied',
+        entityType: 'admin_login',
+        entityId: found.id,
+        summary: 'Ordinary user account denied sign-in on Admin Portal.',
+        ipAddress: ip,
+      });
+      res.status(403).json({
+        error: '403 Forbidden: This account does not have administrative access. Please use the Member Login page.',
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    db.prepare(`
+      UPDATE users
+      SET failed_login_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ?
+      WHERE id = ?
+    `).run(now, now, found.id);
+
+    const { token } = createSession(req, res, found.id);
+    const userRow = getUserWithProfileById(found.id)!;
+
+    writeAuditLog({
+      actorUserId: found.id,
+      actorName: found.full_name,
+      actorRole: found.role_slug,
+      action: 'login',
+      entityType: 'auth',
+      entityId: found.id,
+      summary: `Signed in via ${portal === 'admin' ? 'Admin Portal' : 'Member Portal'}.`,
+      ipAddress: ip,
+    });
+
+    res.json({ user: formatUserResponse(userRow), token });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const token = extractSessionToken(req);
+    const resolved = resolveAuthenticatedUser(req);
+    if (token) {
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE token_hash = ?').run(
+        new Date().toISOString(),
+        hashToken(token)
+      );
+    }
+    if (resolved) {
+      writeAuditLog({
+        actorUserId: resolved.user.id,
+        actorName: resolved.user.fullName,
+        actorRole: resolved.user.role,
+        action: 'logout',
+        entityType: 'auth',
+        entityId: resolved.user.id,
+        summary: 'Signed out and revoked session.',
+        ipAddress: getClientIp(req),
+      });
+    }
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const resolved = resolveAuthenticatedUser(req);
+    if (!resolved) {
+      res.status(401).json({ error: 'Not authenticated.' });
+      return;
+    }
+    res.json({ user: resolved.user, sessionId: resolved.sessionId });
+  });
+
+  app.post('/api/auth/forgot-password', (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit('forgot', ip, 8, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many requests. Please wait before trying again.' });
+      return;
+    }
+    const parsed = forgotPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const found = db
+      .prepare(
+        `SELECT u.id, u.role_slug, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.email = ? AND u.status = 'active'`
+      )
+      .get(parsed.data.email) as { id: string; role_slug: string; full_name: string } | undefined;
+
+    if (found) {
+      const resetToken = generateOpaqueToken(24);
+      const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS).toISOString();
+      db.prepare(
+        'UPDATE users SET reset_token_hash = ?, reset_token_expires_at = ?, updated_at = ? WHERE id = ?'
+      ).run(hashToken(resetToken), expiresAt, new Date().toISOString(), found.id);
+
+      writeAuditLog({
+        actorUserId: found.id,
+        actorName: found.full_name,
+        actorRole: found.role_slug,
+        action: 'password_reset_requested',
+        entityType: 'auth',
+        entityId: found.id,
+        summary: 'Password reset token generated.',
+        ipAddress: ip,
+      });
+    }
+
+    // Generic response prevents account enumeration
+    res.json({
+      ok: true,
+      message:
+        'If an active account matches that email, a password reset link has been prepared. External email delivery requires configuring SMTP on the server; an administrator can also issue a one-time reset link from User Management.',
+    });
+  });
+
+  app.post('/api/auth/reset-password', (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit('reset', ip, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many reset attempts. Please try again later.' });
+      return;
+    }
+    const parsed = resetPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const tokenHash = hashToken(parsed.data.token);
+    const found = db
+      .prepare(
+        `SELECT u.id, u.role_slug, u.reset_token_expires_at, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.reset_token_hash = ?`
+      )
+      .get(tokenHash) as
+      | { id: string; role_slug: string; reset_token_expires_at: string | null; full_name: string }
+      | undefined;
+
+    if (
+      !found ||
+      !found.reset_token_expires_at ||
+      new Date(found.reset_token_expires_at).getTime() <= Date.now()
+    ) {
+      res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(parsed.data.newPassword);
+    const now = new Date().toISOString();
+    db.exec('BEGIN');
+    try {
+      db.prepare(`
+        UPDATE users
+        SET password_hash = ?, password_salt = ?, reset_token_hash = NULL, reset_token_expires_at = NULL,
+            failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+        WHERE id = ?
+      `).run(hash, salt, now, found.id);
+      // Revoke all existing sessions after password reset
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(
+        now,
+        found.id
+      );
+      writeAuditLog({
+        actorUserId: found.id,
+        actorName: found.full_name,
+        actorRole: found.role_slug,
+        action: 'password_reset_completed',
+        entityType: 'auth',
+        entityId: found.id,
+        summary: 'Password reset completed; previous sessions revoked.',
+        ipAddress: ip,
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to reset password.' });
+      return;
+    }
+
+    res.json({ ok: true, message: 'Password updated successfully. You may now sign in.' });
+  });
+
+  app.post('/api/auth/verify-email', (req, res) => {
+    const parsed = verifyTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid verification token.' });
+      return;
+    }
+    const tokenHash = hashToken(parsed.data.token);
+    const found = db
+      .prepare(`
+        SELECT u.id, u.pending_email, u.email_verify_expires_at, u.role_slug, p.full_name
+        FROM users u JOIN profiles p ON p.user_id = u.id
+        WHERE u.email_verify_token_hash = ?
+      `)
+      .get(tokenHash) as
+      | {
+          id: string;
+          pending_email: string | null;
+          email_verify_expires_at: string | null;
+          role_slug: string;
+          full_name: string;
+        }
+      | undefined;
+
+    if (
+      !found ||
+      !found.email_verify_expires_at ||
+      new Date(found.email_verify_expires_at).getTime() <= Date.now()
+    ) {
+      res.status(400).json({ error: 'Verification link is invalid or has expired.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    if (found.pending_email) {
+      const taken = db
+        .prepare('SELECT id FROM users WHERE email = ? AND id != ?')
+        .get(found.pending_email, found.id);
+      if (taken) {
+        res.status(409).json({ error: 'That email address is already registered to another account.' });
+        return;
+      }
+      db.prepare(`
+        UPDATE users
+        SET email = ?, pending_email = NULL, email_verified = 1,
+            email_verify_token_hash = NULL, email_verify_expires_at = NULL, updated_at = ?
+        WHERE id = ?
+      `).run(found.pending_email, now, found.id);
+    } else {
+      db.prepare(`
+        UPDATE users
+        SET email_verified = 1, email_verify_token_hash = NULL, email_verify_expires_at = NULL, updated_at = ?
+        WHERE id = ?
+      `).run(now, found.id);
+    }
+
+    writeAuditLog({
+      actorUserId: found.id,
+      actorName: found.full_name,
+      actorRole: found.role_slug,
+      action: 'email_verified',
+      entityType: 'user',
+      entityId: found.id,
+      summary: 'Email address verified.',
+      ipAddress: getClientIp(req),
+    });
+    res.json({ ok: true, message: 'Email address verified successfully.' });
+  });
+
+  /* ==================== AUTHENTICATED USER PROFILE ENDPOINTS ==================== */
+
+  app.get('/api/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+    const fresh = getUserWithProfileById(req.authUser!.id);
+    if (!fresh) {
+      res.status(404).json({ error: 'Profile not found.' });
+      return;
+    }
+    res.json({ user: formatUserResponse(fresh) });
+  });
+
+  app.patch('/api/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.id;
+    const parsed = profileUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const { fullName, username, phone, country, city, organization, position, bio, email } = parsed.data;
+
+    // Enforce unique username excluding self
+    const usernameTaken = db
+      .prepare('SELECT id FROM users WHERE username = ? AND id != ?')
+      .get(username, userId);
+    if (usernameTaken) {
+      res.status(409).json({ error: 'That username is already in use by another account.' });
+      return;
+    }
+
+    const currentRow = getUserWithProfileById(userId)!;
+    const now = new Date().toISOString();
+    let pendingEmailNotice = '';
+
+    db.exec('BEGIN');
+    try {
+      // Strictly updates only permitted user profile fields (never role, status, or id)
+      db.prepare('UPDATE users SET username = ?, updated_at = ? WHERE id = ?').run(
+        username,
+        now,
+        userId
+      );
+
+      db.prepare(`
+        UPDATE profiles
+        SET full_name = ?, phone = ?, country = ?, city = ?, organization = ?, position = ?, bio = ?, updated_at = ?
+        WHERE user_id = ?
+      `).run(fullName, phone, country, city, organization, position, bio, now, userId);
+
+      // Email changes require verification and are staged in pending_email
+      if (email && email !== currentRow.email) {
+        const emailTaken = db
+          .prepare('SELECT id FROM users WHERE email = ? AND id != ?')
+          .get(email, userId);
+        if (emailTaken) {
+          db.exec('ROLLBACK');
+          res.status(409).json({ error: 'That email address is already registered to another account.' });
+          return;
+        }
+        const verifyToken = generateOpaqueToken(24);
+        const verifyExpires = new Date(Date.now() + VERIFY_TOKEN_TTL_MS).toISOString();
+        db.prepare(`
+          UPDATE users
+          SET pending_email = ?, email_verify_token_hash = ?, email_verify_expires_at = ?, updated_at = ?
+          WHERE id = ?
+        `).run(email, hashToken(verifyToken), verifyExpires, now, userId);
+        pendingEmailNotice =
+          ' Your new email address is staged pending verification and will take effect once verified.';
+      }
+
+      writeAuditLog({
+        actorUserId: userId,
+        actorName: fullName,
+        actorRole: currentRow.role_slug,
+        action: 'profile_updated',
+        entityType: 'profile',
+        entityId: userId,
+        summary: 'User updated own profile information.',
+        ipAddress: getClientIp(req),
+      });
+
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to save profile changes.' });
+      return;
+    }
+
+    const updated = getUserWithProfileById(userId)!;
+    res.json({
+      user: formatUserResponse(updated),
+      message: `Profile updated successfully.${pendingEmailNotice}`,
+    });
+  });
+
+  app.post('/api/profile/avatar', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.id;
+    const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
+    const decoded = validateAndDecodeAvatar(dataUrl);
+    if (!decoded.ok) {
+      res.status(400).json({ error: decoded.error });
+      return;
+    }
+
+    const existing = getUserWithProfileById(userId);
+    const newUrl = saveAvatarBuffer(decoded.data.buffer, decoded.data.ext);
+    const now = new Date().toISOString();
+
+    db.prepare('UPDATE profiles SET avatar_url = ?, updated_at = ? WHERE user_id = ?').run(
+      newUrl,
+      now,
+      userId
+    );
+    removeAvatarFileIfLocal(existing?.avatar_url);
+
+    writeAuditLog({
+      actorUserId: userId,
+      actorName: req.authUser!.fullName,
+      actorRole: req.authUser!.role,
+      action: 'avatar_updated',
+      entityType: 'profile',
+      entityId: userId,
+      summary: 'Updated profile photograph.',
+      ipAddress: getClientIp(req),
+    });
+
+    const updated = getUserWithProfileById(userId)!;
+    res.json({ user: formatUserResponse(updated), message: 'Profile photograph updated.' });
+  });
+
+  app.delete('/api/profile/avatar', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.id;
+    const existing = getUserWithProfileById(userId);
+    const now = new Date().toISOString();
+    db.prepare('UPDATE profiles SET avatar_url = NULL, updated_at = ? WHERE user_id = ?').run(
+      now,
+      userId
+    );
+    removeAvatarFileIfLocal(existing?.avatar_url);
+
+    const updated = getUserWithProfileById(userId)!;
+    res.json({ user: formatUserResponse(updated), message: 'Profile photograph removed.' });
+  });
+
+  app.post('/api/profile/change-password', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.id;
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const creds = db
+      .prepare('SELECT password_hash, password_salt FROM users WHERE id = ?')
+      .get(userId) as { password_hash: string; password_salt: string } | undefined;
+
+    if (!creds || !verifyPassword(parsed.data.currentPassword, creds.password_salt, creds.password_hash)) {
+      res.status(400).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+    if (parsed.data.currentPassword === parsed.data.newPassword) {
+      res.status(400).json({ error: 'New password must be different from your current password.' });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(parsed.data.newPassword);
+    const now = new Date().toISOString();
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?').run(
+        hash,
+        salt,
+        now,
+        userId
+      );
+      // Revoke all other sessions on password change and rotate current session
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(
+        now,
+        userId
+      );
+      writeAuditLog({
+        actorUserId: userId,
+        actorName: req.authUser!.fullName,
+        actorRole: req.authUser!.role,
+        action: 'password_changed',
+        entityType: 'auth',
+        entityId: userId,
+        summary: 'User changed password; prior sessions revoked.',
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to update password.' });
+      return;
+    }
+
+    const { token, sessionId } = createSession(req, res, userId);
+    res.json({
+      ok: true,
+      token,
+      sessionId,
+      message: 'Password changed successfully. Other active sessions have been signed out.',
+    });
+  });
+
+  app.get('/api/profile/activity', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.id;
+    const logs = db
+      .prepare(`
+        SELECT id, timestamp, action, entity_type, summary, ip_address
+        FROM audit_logs
+        WHERE actor_user_id = ? OR (entity_type IN ('user', 'profile') AND entity_id = ?)
+        ORDER BY timestamp DESC
+        LIMIT 30
+      `)
+      .all(userId, userId);
+
+    const sessions = db
+      .prepare(`
+        SELECT id, ip_address, user_agent, created_at, expires_at
+        FROM sessions
+        WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+        ORDER BY created_at DESC
+      `)
+      .all(userId, new Date().toISOString()) as Array<{
+      id: string;
+      ip_address: string;
+      user_agent: string;
+      created_at: string;
+      expires_at: string;
+    }>;
+
+    res.json({
+      activity: logs,
+      sessions: sessions.map((s) => ({
+        id: s.id,
+        ipAddress: s.ip_address,
+        userAgent: s.user_agent,
+        createdAt: s.created_at,
+        expiresAt: s.expires_at,
+        isCurrent: s.id === req.authSessionId,
+      })),
+    });
+  });
+
+  app.delete('/api/profile/sessions/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+    const sessionId = String(req.params.id ?? '');
+    const owned = db
+      .prepare('SELECT id FROM sessions WHERE id = ? AND user_id = ?')
+      .get(sessionId, req.authUser!.id);
+    if (!owned) {
+      res.status(404).json({ error: 'Session not found.' });
+      return;
+    }
+    db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?').run(
+      new Date().toISOString(),
+      sessionId
+    );
+    res.json({ ok: true });
+  });
+
+  app.post('/api/profile/request-email-verification', requireAuth, (req: AuthenticatedRequest, res) => {
+    const userId = req.authUser!.id;
+    const token = generateOpaqueToken(24);
+    const expiresAt = new Date(Date.now() + VERIFY_TOKEN_TTL_MS).toISOString();
+    db.prepare(
+      'UPDATE users SET email_verify_token_hash = ?, email_verify_expires_at = ?, updated_at = ? WHERE id = ?'
+    ).run(hashToken(token), expiresAt, new Date().toISOString(), userId);
+
+    res.json({
+      ok: true,
+      message:
+        'Verification token prepared. Configure SMTP email delivery in production to email verification links automatically.',
+    });
+  });
+
+  /* ==================== ADMIN-ONLY API ENDPOINTS ==================== */
+
+  app.use('/api/admin', requireAdminTier);
+
+  app.get('/api/admin/dashboard', (_req, res) => {
+    const totalUsers = (db.prepare('SELECT COUNT(*) AS cnt FROM users').get() as { cnt: number }).cnt;
+    const activeUsers = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'active'`).get() as { cnt: number }
+    ).cnt;
+    const suspendedUsers = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'suspended'`).get() as {
+        cnt: number;
+      }
+    ).cnt;
+    const deactivatedUsers = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE status = 'deactivated'`).get() as {
+        cnt: number;
+      }
+    ).cnt;
+    const adminAccounts = (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM users u JOIN roles r ON r.slug = u.role_slug WHERE r.is_admin_tier = 1`
+        )
+        .get() as { cnt: number }
+    ).cnt;
+    const memberAccounts = totalUsers - adminAccounts;
+    const activeSessions = (
+      db
+        .prepare('SELECT COUNT(*) AS cnt FROM sessions WHERE revoked_at IS NULL AND expires_at > ?')
+        .get(new Date().toISOString()) as { cnt: number }
+    ).cnt;
+    const recentLogs = db
+      .prepare(
+        `SELECT id, timestamp, actor_name, actor_role, action, entity_type, summary FROM audit_logs ORDER BY timestamp DESC LIMIT 8`
+      )
+      .all();
+
+    res.json({
+      stats: {
+        totalUsers,
+        activeUsers,
+        suspendedUsers,
+        deactivatedUsers,
+        adminAccounts,
+        memberAccounts,
+        activeSessions,
+      },
+      recentLogs,
+    });
+  });
+
+  function queryDirectory(req: Request) {
+    const search = String(req.query.search ?? '').trim().toLowerCase();
+    const roleFilter = String(req.query.role ?? '').trim();
+    const statusFilter = String(req.query.status ?? '').trim();
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const pageSize = Math.min(50, Math.max(1, Math.floor(Number(req.query.pageSize) || 10)));
+    const offset = (page - 1) * pageSize;
+
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (search) {
+      where.push(
+        '(LOWER(p.full_name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(u.username) LIKE ? OR LOWER(p.organization) LIKE ?)'
+      );
+      const pattern = `%${search}%`;
+      params.push(pattern, pattern, pattern, pattern);
+    }
+    if (roleFilter && ['super_admin', 'admin', 'editor', 'contributor', 'user'].includes(roleFilter)) {
+      where.push('u.role_slug = ?');
+      params.push(roleFilter);
+    }
+    if (statusFilter && ['active', 'suspended', 'deactivated'].includes(statusFilter)) {
+      where.push('u.status = ?');
+      params.push(statusFilter);
+    }
+
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const total = (
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM users u JOIN profiles p ON p.user_id = u.id ${whereSql}`)
+        .get(...params) as { cnt: number }
+    ).cnt;
+
+    const rows = db
+      .prepare(`
+        SELECT
+          u.id, u.email, u.username, u.role_slug, r.name AS role_name, r.is_admin_tier,
+          u.status, u.email_verified, u.pending_email, u.created_at, u.updated_at, u.last_login_at,
+          p.full_name, p.phone, p.country, p.city, p.organization, p.position, p.bio,
+          p.avatar_url, p.updated_at AS profile_updated_at
+        FROM users u
+        JOIN roles r ON r.slug = u.role_slug
+        JOIN profiles p ON p.user_id = u.id
+        ${whereSql}
+        ORDER BY u.created_at DESC
+        LIMIT ? OFFSET ?
+      `)
+      .all(...params, pageSize, offset) as unknown as UserWithProfileRow[];
+
+    return {
+      items: rows.map(formatUserResponse),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    };
+  }
+
+  app.get('/api/admin/users', requirePermission('manage_users'), (req, res) => {
+    res.json(queryDirectory(req));
+  });
+
+  app.get('/api/admin/profiles', requirePermission('manage_profiles'), (req, res) => {
+    res.json(queryDirectory(req));
+  });
+
+  app.get('/api/admin/users/:id', requirePermission('manage_users'), (req, res) => {
+    const row = getUserWithProfileById(String(req.params.id ?? ''));
+    if (!row) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    const activity = db
+      .prepare(`
+        SELECT id, timestamp, actor_name, action, entity_type, summary, ip_address
+        FROM audit_logs
+        WHERE actor_user_id = ? OR (entity_type IN ('user', 'profile') AND entity_id = ?)
+        ORDER BY timestamp DESC
+        LIMIT 25
+      `)
+      .all(row.id, row.id);
+    res.json({ user: formatUserResponse(row), activity });
+  });
+
+  app.post('/api/admin/users', requirePermission('manage_users'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const parsed = adminCreateUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const {
+      fullName,
+      email,
+      password,
+      role,
+      position = '',
+      organization = '',
+      phone = '',
+      country = '',
+      city = '',
+    } = parsed.data;
+
+    // Only Super Admin may create admin or super_admin accounts
+    if ((role === 'super_admin' || role === 'admin') && actor.role !== 'super_admin') {
+      res.status(403).json({
+        error: '403 Forbidden: Only Super Administrators can create Administrator or Super Administrator accounts.',
+      });
+      return;
+    }
+
+    if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+      res.status(409).json({ error: 'An account with this email address already exists.' });
+      return;
+    }
+
+    let username = parsed.data.username;
+    if (username) {
+      if (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) {
+        res.status(409).json({ error: 'That username is already taken.' });
+        return;
+      }
+    } else {
+      username = ensureUniqueUsername(sanitizeUsernameBase(email.split('@')[0] || fullName));
+    }
+
+    const { hash, salt } = hashPassword(password);
+    const now = new Date().toISOString();
+    const id = generateId('usr');
+
+    db.exec('BEGIN');
+    try {
+      db.prepare(`
+        INSERT INTO users (id, email, username, password_hash, password_salt, role_slug, status, email_verified, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'active', 1, ?, ?)
+      `).run(id, email, username, hash, salt, role, now, now);
+
+      db.prepare(`
+        INSERT INTO profiles (user_id, full_name, phone, country, city, organization, position, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, fullName, phone, country, city, organization, position, now);
+
+      writeAuditLog({
+        actorUserId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'create',
+        entityType: 'user',
+        entityId: id,
+        summary: `Created ${role.replace(/_/g, ' ')} account for ${fullName} (${maskEmail(email)}).`,
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to create user account.' });
+      return;
+    }
+
+    const created = getUserWithProfileById(id)!;
+    res.status(201).json({ user: formatUserResponse(created) });
+  });
+
+  app.patch('/api/admin/users/:id', requirePermission('manage_profiles'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id ?? '');
+    const target = getUserWithProfileById(targetId);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+
+    // Non-Super Admins cannot modify Super Admin records
+    if (target.role_slug === 'super_admin' && actor.role !== 'super_admin') {
+      res.status(403).json({
+        error: '403 Forbidden: Only a Super Administrator may edit a Super Administrator account.',
+      });
+      return;
+    }
+
+    const parsed = adminUpdateUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const d = parsed.data;
+    const nextUsername = d.username ?? target.username;
+    if (nextUsername !== target.username) {
+      const taken = db
+        .prepare('SELECT id FROM users WHERE username = ? AND id != ?')
+        .get(nextUsername, targetId);
+      if (taken) {
+        res.status(409).json({ error: 'That username is already taken.' });
+        return;
+      }
+    }
+
+    const now = new Date().toISOString();
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE users SET username = ?, updated_at = ? WHERE id = ?').run(
+        nextUsername,
+        now,
+        targetId
+      );
+      db.prepare(`
+        UPDATE profiles
+        SET full_name = ?, phone = ?, country = ?, city = ?, organization = ?, position = ?, bio = ?, updated_at = ?
+        WHERE user_id = ?
+      `).run(
+        d.fullName ?? target.full_name,
+        d.phone ?? target.phone,
+        d.country ?? target.country,
+        d.city ?? target.city,
+        d.organization ?? target.organization,
+        d.position ?? target.position,
+        d.bio ?? target.bio,
+        now,
+        targetId
+      );
+
+      writeAuditLog({
+        actorUserId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'update',
+        entityType: 'profile',
+        entityId: targetId,
+        summary: `Updated profile details for ${d.fullName ?? target.full_name}.`,
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to update user profile.' });
+      return;
+    }
+
+    res.json({ user: formatUserResponse(getUserWithProfileById(targetId)!) });
+  });
+
+  app.patch('/api/admin/users/:id/role', requirePermission('manage_roles'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id ?? '');
+    const target = getUserWithProfileById(targetId);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+
+    const parsed = adminRoleSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const newRole = parsed.data.role;
+    if (
+      (newRole === 'super_admin' || newRole === 'admin' || target.role_slug === 'super_admin') &&
+      actor.role !== 'super_admin'
+    ) {
+      res.status(403).json({
+        error: '403 Forbidden: Only Super Administrators can modify Administrator or Super Administrator role assignments.',
+      });
+      return;
+    }
+    if (actor.id === targetId && newRole !== 'super_admin' && actor.role === 'super_admin') {
+      res.status(400).json({ error: 'You cannot demote your own Super Administrator account.' });
+      return;
+    }
+    if (target.role_slug === 'super_admin' && newRole !== 'super_admin' && target.status === 'active') {
+      if (countActiveSuperAdmins() <= 1) {
+        res.status(400).json({ error: 'At least one active Super Administrator must remain.' });
+        return;
+      }
+    }
+
+    const now = new Date().toISOString();
+    db.prepare('UPDATE users SET role_slug = ?, updated_at = ? WHERE id = ?').run(newRole, now, targetId);
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'role_change',
+      entityType: 'user',
+      entityId: targetId,
+      summary: `Changed role for ${target.full_name} from ${target.role_slug.replace(/_/g, ' ')} to ${newRole.replace(/_/g, ' ')}.`,
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ user: formatUserResponse(getUserWithProfileById(targetId)!) });
+  });
+
+  app.patch('/api/admin/users/:id/status', requirePermission('manage_users'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id ?? '');
+    const target = getUserWithProfileById(targetId);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+
+    if (target.role_slug === 'super_admin' && actor.role !== 'super_admin') {
+      res.status(403).json({ error: '403 Forbidden: Cannot modify a Super Administrator account status.' });
+      return;
+    }
+
+    const parsed = adminStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const newStatus = parsed.data.status;
+    if (actor.id === targetId && newStatus !== 'active') {
+      res.status(400).json({ error: 'You cannot suspend or deactivate your own account.' });
+      return;
+    }
+    if (target.role_slug === 'super_admin' && target.status === 'active' && newStatus !== 'active') {
+      if (countActiveSuperAdmins() <= 1) {
+        res.status(400).json({ error: 'At least one active Super Administrator must remain.' });
+        return;
+      }
+    }
+
+    const now = new Date().toISOString();
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE users SET status = ?, updated_at = ? WHERE id = ?').run(newStatus, now, targetId);
+      if (newStatus !== 'active') {
+        db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(
+          now,
+          targetId
+        );
+      }
+      writeAuditLog({
+        actorUserId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'status_change',
+        entityType: 'user',
+        entityId: targetId,
+        summary: `Updated account status for ${target.full_name} to ${newStatus}.`,
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to update account status.' });
+      return;
+    }
+
+    res.json({ user: formatUserResponse(getUserWithProfileById(targetId)!) });
+  });
+
+  app.post('/api/admin/users/:id/avatar', requirePermission('manage_profiles'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id ?? '');
+    const target = getUserWithProfileById(targetId);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    if (target.role_slug === 'super_admin' && actor.role !== 'super_admin') {
+      res.status(403).json({ error: '403 Forbidden: Cannot modify Super Administrator photo.' });
+      return;
+    }
+
+    const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
+    const decoded = validateAndDecodeAvatar(dataUrl);
+    if (!decoded.ok) {
+      res.status(400).json({ error: decoded.error });
+      return;
+    }
+
+    const newUrl = saveAvatarBuffer(decoded.data.buffer, decoded.data.ext);
+    db.prepare('UPDATE profiles SET avatar_url = ?, updated_at = ? WHERE user_id = ?').run(
+      newUrl,
+      new Date().toISOString(),
+      targetId
+    );
+    removeAvatarFileIfLocal(target.avatar_url);
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'avatar_updated',
+      entityType: 'profile',
+      entityId: targetId,
+      summary: `Administrator updated profile photograph for ${target.full_name}.`,
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({ user: formatUserResponse(getUserWithProfileById(targetId)!) });
+  });
+
+  app.delete('/api/admin/users/:id/avatar', requirePermission('manage_profiles'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id ?? '');
+    const target = getUserWithProfileById(targetId);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    if (target.role_slug === 'super_admin' && actor.role !== 'super_admin') {
+      res.status(403).json({ error: '403 Forbidden: Cannot modify Super Administrator photo.' });
+      return;
+    }
+    db.prepare('UPDATE profiles SET avatar_url = NULL, updated_at = ? WHERE user_id = ?').run(
+      new Date().toISOString(),
+      targetId
+    );
+    removeAvatarFileIfLocal(target.avatar_url);
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'avatar_removed',
+      entityType: 'profile',
+      entityId: targetId,
+      summary: `Administrator removed profile photograph for ${target.full_name}.`,
+      ipAddress: getClientIp(req),
+    });
+    res.json({ user: formatUserResponse(getUserWithProfileById(targetId)!) });
+  });
+
+  app.post('/api/admin/users/:id/reset-link', requirePermission('manage_admins'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const targetId = String(req.params.id ?? '');
+    const target = getUserWithProfileById(targetId);
+    if (!target) {
+      res.status(404).json({ error: 'User account not found.' });
+      return;
+    }
+    const token = generateOpaqueToken(24);
+    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS).toISOString();
+    db.prepare(
+      'UPDATE users SET reset_token_hash = ?, reset_token_expires_at = ?, updated_at = ? WHERE id = ?'
+    ).run(hashToken(token), expiresAt, new Date().toISOString(), targetId);
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'password_reset_issued',
+      entityType: 'user',
+      entityId: targetId,
+      summary: `Super Administrator issued one-time password reset link for ${target.full_name}.`,
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({
+      resetPath: `/reset-password?token=${encodeURIComponent(token)}`,
+      expiresAt,
+    });
+  });
+
+  app.get('/api/admin/roles', requirePermission('manage_roles'), (_req, res) => {
+    const roles = db
+      .prepare('SELECT slug, name, description, is_admin_tier FROM roles ORDER BY is_admin_tier DESC, slug ASC')
+      .all() as Array<{ slug: RoleSlug; name: string; description: string; is_admin_tier: number }>;
+    const permissions = db
+      .prepare('SELECT slug, label, category FROM permissions ORDER BY category, slug')
+      .all();
+
+    const mapped = roles.map((r) => ({
+      slug: r.slug,
+      name: r.name,
+      description: r.description,
+      isAdminTier: r.is_admin_tier === 1,
+      permissions: getRolePermissions(r.slug),
+      userCount: (
+        db.prepare('SELECT COUNT(*) AS cnt FROM users WHERE role_slug = ?').get(r.slug) as {
+          cnt: number;
+        }
+      ).cnt,
+    }));
+
+    res.json({ roles: mapped, permissions });
+  });
+
+  app.put('/api/admin/roles/:slug/permissions', requirePermission('manage_roles'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const roleSlug = String(req.params.slug ?? '') as RoleSlug;
+    if (!['super_admin', 'admin', 'editor', 'contributor', 'user'].includes(roleSlug)) {
+      res.status(404).json({ error: 'Role not found.' });
+      return;
+    }
+    if (roleSlug === 'super_admin') {
+      res.status(400).json({ error: 'Super Administrator permissions are locked for system safety.' });
+      return;
+    }
+    if (roleSlug === 'user') {
+      res.status(400).json({ error: 'Standard Client/User accounts cannot be granted administrative permissions.' });
+      return;
+    }
+
+    const parsed = rolePermissionsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const validPerms = new Set(
+      (db.prepare('SELECT slug FROM permissions').all() as Array<{ slug: string }>).map((p) => p.slug)
+    );
+    const cleaned = Array.from(new Set(parsed.data.permissions.filter((p) => validPerms.has(p))));
+
+    db.exec('BEGIN');
+    try {
+      db.prepare('DELETE FROM role_permissions WHERE role_slug = ?').run(roleSlug);
+      const insert = db.prepare(
+        'INSERT INTO role_permissions (role_slug, permission_slug) VALUES (?, ?)'
+      );
+      for (const perm of cleaned) {
+        insert.run(roleSlug, perm);
+      }
+      writeAuditLog({
+        actorUserId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'permissions_updated',
+        entityType: 'role',
+        entityId: roleSlug,
+        summary: `Updated permissions for role "${roleSlug}" (${cleaned.length} assigned).`,
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to update role permissions.' });
+      return;
+    }
+
+    res.json({ role: roleSlug, permissions: cleaned });
+  });
+
+  app.get('/api/admin/reports', requirePermission('view_reports'), (_req, res) => {
+    const byRole = db
+      .prepare(`
+        SELECT r.slug, r.name, COUNT(u.id) AS count
+        FROM roles r
+        LEFT JOIN users u ON u.role_slug = r.slug
+        GROUP BY r.slug, r.name
+        ORDER BY r.is_admin_tier DESC, count DESC
+      `)
+      .all();
+
+    const byStatus = db
+      .prepare(`
+        SELECT status, COUNT(*) AS count
+        FROM users
+        GROUP BY status
+        ORDER BY status
+      `)
+      .all();
+
+    const recentRegistrations = db
+      .prepare(`
+        SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS count
+        FROM users
+        GROUP BY day
+        ORDER BY day DESC
+        LIMIT 14
+      `)
+      .all();
+
+    const verificationSummary = db
+      .prepare(`
+        SELECT
+          SUM(CASE WHEN email_verified = 1 THEN 1 ELSE 0 END) AS verified,
+          SUM(CASE WHEN email_verified = 0 THEN 1 ELSE 0 END) AS unverified
+        FROM users
+      `)
+      .get() as { verified: number | null; unverified: number | null };
+
+    res.json({
+      byRole,
+      byStatus,
+      recentRegistrations: (recentRegistrations as Array<{ day: string; count: number }>).reverse(),
+      verification: {
+        verified: verificationSummary.verified ?? 0,
+        unverified: verificationSummary.unverified ?? 0,
+      },
+    });
+  });
+
+  app.get('/api/admin/audit-logs', requirePermission('view_audit_logs'), (req, res) => {
+    const search = String(req.query.search ?? '').trim().toLowerCase();
+    const action = String(req.query.action ?? '').trim();
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(req.query.pageSize) || 20)));
+    const offset = (page - 1) * pageSize;
+
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (search) {
+      where.push('(LOWER(actor_name) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(entity_type) LIKE ?)');
+      const pat = `%${search}%`;
+      params.push(pat, pat, pat);
+    }
+    if (action) {
+      where.push('action = ?');
+      params.push(action);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const total = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM audit_logs ${whereSql}`).get(...params) as {
+        cnt: number;
+      }
+    ).cnt;
+    const items = db
+      .prepare(`
+        SELECT id, timestamp, actor_user_id, actor_name, actor_role, action, entity_type, entity_id, summary, ip_address
+        FROM audit_logs
+        ${whereSql}
+        ORDER BY timestamp DESC
+        LIMIT ? OFFSET ?
+      `)
+      .all(...params, pageSize, offset);
+
+    res.json({
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    });
+  });
+
+  /* ==================== SITE SETTINGS & INSTITUTIONAL LOGO (ADMIN) ==================== */
+
+  app.patch('/api/admin/settings', requirePermission('manage_settings'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const parsed = siteSettingsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodError(parsed.error) });
+      return;
+    }
+
+    const current = getSiteSettingsRow();
+    const d = parsed.data;
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE site_settings
+      SET
+        institution_name = ?,
+        short_name = ?,
+        tagline = ?,
+        location = ?,
+        email = ?,
+        phone = ?,
+        website = ?,
+        footer_description = ?,
+        default_seo_title = ?,
+        default_meta_description = ?,
+        social_twitter = ?,
+        social_linkedin = ?,
+        social_facebook = ?,
+        social_youtube = ?,
+        updated_at = ?,
+        updated_by_user_id = ?
+      WHERE id = 1
+    `).run(
+      d.institutionName,
+      d.shortName,
+      d.tagline,
+      d.location,
+      d.email,
+      d.phone,
+      d.website,
+      d.footerDescription,
+      d.defaultSeoTitle ?? current.default_seo_title,
+      d.defaultMetaDescription ?? current.default_meta_description,
+      d.socialLinks?.twitter ?? current.social_twitter,
+      d.socialLinks?.linkedin ?? current.social_linkedin,
+      d.socialLinks?.facebook ?? current.social_facebook,
+      d.socialLinks?.youtube ?? current.social_youtube,
+      now,
+      actor.id
+    );
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'settings_update',
+      entityType: 'site_settings',
+      entityId: '1',
+      summary: 'Updated institutional site settings.',
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({
+      siteSettings: formatSiteSettingsResponse(getSiteSettingsRow()),
+      message: 'Institutional site settings saved.',
+    });
+  });
+
+  app.post('/api/admin/settings/logo', requirePermission('manage_settings'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
+    const decoded = validateAndDecodeImage(dataUrl, {
+      maxBytes: MAX_LOGO_BYTES,
+      label: 'Institutional logo',
+    });
+    if (!decoded.ok) {
+      res.status(400).json({ error: decoded.error });
+      return;
+    }
+
+    const current = getSiteSettingsRow();
+    const newUrl = saveAvatarBuffer(decoded.data.buffer, decoded.data.ext);
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE site_settings
+      SET logo_url = ?, updated_at = ?, updated_by_user_id = ?
+      WHERE id = 1
+    `).run(newUrl, now, actor.id);
+
+    if (current.logo_url && current.logo_url !== newUrl) {
+      removeAvatarFileIfLocal(current.logo_url);
+    }
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'settings_update',
+      entityType: 'site_settings',
+      entityId: '1',
+      summary: current.logo_url
+        ? 'Replaced institutional logo in Site Settings.'
+        : 'Uploaded institutional logo in Site Settings.',
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({
+      siteSettings: formatSiteSettingsResponse(getSiteSettingsRow()),
+      message: current.logo_url
+        ? 'Institutional logo replaced and saved.'
+        : 'Institutional logo uploaded and saved.',
+    });
+  });
+
+  app.delete('/api/admin/settings/logo', requirePermission('manage_settings'), (req: AuthenticatedRequest, res) => {
+    const actor = req.authUser!;
+    const current = getSiteSettingsRow();
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE site_settings
+      SET logo_url = '', updated_at = ?, updated_by_user_id = ?
+      WHERE id = 1
+    `).run(now, actor.id);
+
+    if (current.logo_url) {
+      removeAvatarFileIfLocal(current.logo_url);
+    }
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'settings_update',
+      entityType: 'site_settings',
+      entityId: '1',
+      summary: 'Removed institutional logo in Site Settings.',
+      ipAddress: getClientIp(req),
+    });
+
+    res.json({
+      siteSettings: formatSiteSettingsResponse(getSiteSettingsRow()),
+      message: 'Institutional logo removed.',
+    });
+  });
+
+  // Catch unknown /api routes cleanly (never return HTML for API requests)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Xaladhalay server running on http://0.0.0.0:${port}`);
+  });
+}
+
+createApp().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

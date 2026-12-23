@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Search, Copy, Check, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Search, Copy, Check, CheckCircle2 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
 import { PageHero } from './AboutPages';
@@ -79,7 +79,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by title, region, or keyword..."
-                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
+                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
                 />
               </div>
             </label>
@@ -90,7 +90,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal focus:border-brand-green"
               >
                 <option value="all">All Categories</option>
                 {db.researchCategories.map((c) => (
@@ -107,7 +107,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm font-normal focus:border-brand-green"
               >
                 <option value="all">All Statuses</option>
                 <option value="ongoing">Ongoing</option>
@@ -128,21 +128,21 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
               <Link
                 to="/research"
                 aria-current={!presetStatus ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-md ${!presetStatus ? 'bg-brand-blue-dark text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
+                className={`px-3 py-1.5 rounded-md ${!presetStatus ? 'bg-brand-green text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
               >
                 All
               </Link>
               <Link
                 to="/research/ongoing"
                 aria-current={presetStatus === 'ongoing' ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-md ${presetStatus === 'ongoing' ? 'bg-brand-blue-dark text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
+                className={`px-3 py-1.5 rounded-md ${presetStatus === 'ongoing' ? 'bg-brand-green text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
               >
                 Ongoing
               </Link>
               <Link
                 to="/research/completed"
                 aria-current={presetStatus === 'completed' ? 'page' : undefined}
-                className={`px-3 py-1.5 rounded-md ${presetStatus === 'completed' ? 'bg-brand-blue-dark text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
+                className={`px-3 py-1.5 rounded-md ${presetStatus === 'completed' ? 'bg-brand-green text-white' : 'bg-surface border border-border-control text-ink-muted hover:text-ink'}`}
               >
                 Completed
               </Link>
@@ -178,7 +178,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                         <span
                           className={
                             item.projectStatus === 'ongoing'
-                              ? 'font-semibold text-brand-blue-dark capitalize'
+                              ? 'font-semibold text-brand-green capitalize'
                               : 'font-semibold text-brand-green capitalize'
                           }
                         >
@@ -198,9 +198,9 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                     </span>
                     <Link
                       to={`/research/${item.slug}`}
-                      className="font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
+                      className="font-semibold text-brand-green hover:text-brand-green-hover hover:underline"
                     >
-                      View Details →
+                      View Details
                     </Link>
                   </div>
                 </article>
@@ -236,7 +236,7 @@ export function ResearchDetailPage() {
           Research Record Not Found
         </h1>
         <Link to="/research" className="text-sm font-semibold text-brand-green hover:underline">
-          ← Back to Research Directory
+          Back to Research Directory
         </Link>
       </div>
     );
@@ -295,7 +295,7 @@ export function ResearchDetailPage() {
               </div>
             </div>
             <Link to="/research" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
-              <ArrowLeft className="w-4 h-4" /> Back to Research Directory
+              Back to Research Directory
             </Link>
           </div>
 

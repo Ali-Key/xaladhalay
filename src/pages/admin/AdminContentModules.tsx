@@ -88,7 +88,7 @@ export function AdminPagesModule() {
         <button
           type="button"
           onClick={startNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Create Page
         </button>
@@ -174,7 +174,7 @@ export function AdminPagesModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Page</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Page</button>
             </div>
           </form>
         </AdminModal>
@@ -289,7 +289,7 @@ export function AdminResearchModule() {
         <button
           type="button"
           onClick={startNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
         >
           <Plus className="w-4 h-4" /> New Research Project
         </button>
@@ -399,7 +399,7 @@ export function AdminResearchModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Project</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Project</button>
             </div>
           </form>
         </AdminModal>
@@ -518,7 +518,7 @@ export function AdminPublicationsModule() {
             <option value="archived">Archived</option>
           </select>
         </div>
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer">
           <Plus className="w-4 h-4" /> Add Publication
         </button>
       </div>
@@ -624,7 +624,7 @@ export function AdminPublicationsModule() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Publication</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Publication</button>
             </div>
           </form>
         </AdminModal>
@@ -714,7 +714,7 @@ export function AdminNewsModule() {
             <option value="archived">Archived</option>
           </select>
         </div>
-        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-blue-dark text-white text-xs font-semibold hover:bg-brand-blue-hover cursor-pointer">
+        <button type="button" onClick={startNew} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer">
           <Plus className="w-4 h-4" /> New Article
         </button>
       </div>
@@ -793,7 +793,7 @@ export function AdminNewsModule() {
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-md border border-border-hairline font-semibold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-md bg-brand-blue-dark text-white font-semibold hover:bg-brand-blue-hover cursor-pointer">Save Article</button>
+              <button type="submit" className="px-4 py-2 rounded-md bg-brand-green text-white font-semibold hover:bg-brand-green-hover cursor-pointer">Save Article</button>
             </div>
           </form>
         </AdminModal>

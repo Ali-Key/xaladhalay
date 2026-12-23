@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Search, Download, Copy, Check, ArrowLeft } from 'lucide-react';
+import { Search, Download, Copy, Check } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import type { Publication, PublicationCategorySlug } from '../../types/platform';
 import { formatDateShort, isSafeUrl } from '../../utils/security';
@@ -125,7 +125,7 @@ export function PublicationsListPage({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search title, abstract, or author..."
-                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-blue-dark"
+                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
                 />
               </div>
             </label>
@@ -204,15 +204,15 @@ export function PublicationsListPage({
                   <div className="pt-4 border-t border-border-hairline flex items-center justify-between gap-2 text-xs">
                     <Link
                       to={`/publications/${pub.slug}`}
-                      className="font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
+                      className="font-semibold text-brand-green hover:text-brand-green-hover hover:underline"
                     >
-                      View Record →
+                      View Record
                     </Link>
                     {pub.pdfUrl || pub.pdfFileName ? (
                       <button
                         type="button"
                         onClick={() => downloadPublicationBrief(pub)}
-                        className="inline-flex items-center gap-1 font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold text-brand-green hover:text-brand-green-hover hover:underline cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" aria-hidden="true" />
                         Download
@@ -251,7 +251,7 @@ export function PublicationDetailPage() {
           Publication Not Found
         </h1>
         <Link to="/publications" className="text-sm font-semibold text-brand-green hover:underline">
-          ← Back to Publications Library
+          Back to Publications Library
         </Link>
       </div>
     );
@@ -281,7 +281,7 @@ export function PublicationDetailPage() {
                 <button
                   type="button"
                   onClick={() => downloadPublicationBrief(pub)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   {pub.pdfUrl ? 'Download PDF' : 'Download Summary Sheet'}
@@ -289,7 +289,7 @@ export function PublicationDetailPage() {
               </div>
             </div>
             <Link to="/publications" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
-              <ArrowLeft className="w-4 h-4" /> Back to Publications Library
+              Back to Publications Library
             </Link>
           </div>
 

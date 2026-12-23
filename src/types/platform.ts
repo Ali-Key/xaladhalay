@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'editor' | 'contributor';
+export type UserRole = 'super_admin' | 'admin' | 'editor' | 'contributor' | 'user';
 
 export type PublishStatus = 'draft' | 'in_review' | 'published' | 'archived';
 

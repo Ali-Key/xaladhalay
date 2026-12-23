@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen,
@@ -8,6 +9,10 @@ import {
   Calendar,
   Mail,
   Handshake,
+  Users,
+  ShieldCheck,
+  KeyRound,
+  UserCheck,
 } from 'lucide-react';
 import {
   Bar,
@@ -19,11 +24,30 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
+import { apiRequest } from '../../services/api';
+import type { AdminDashboardResponse } from '../../types/auth';
 import { formatDateShort } from '../../utils/security';
 
 export function AdminDashboardPage() {
+  const { hasPermission } = useAuth();
   const { db, can } = usePlatform();
+  const [accountData, setAccountData] = useState<AdminDashboardResponse | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<AdminDashboardResponse>('/api/admin/dashboard')
+      .then((res) => {
+        if (active && res.ok && res.data) setAccountData(res.data);
+      })
+      .catch(() => {
+        if (active) setAccountData(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const totalPublications = db.publications.length;
   const totalResearch = db.researchProjects.length;
@@ -86,6 +110,62 @@ export function AdminDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Live Account & Access Management Summary */}
+      {accountData && (
+        <div className="bg-surface border border-border-hairline rounded-lg p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Accounts, Access &amp; Sessions</h2>
+              <p className="text-xs text-ink-subtle">Live records from the institutional authentication database</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+              {hasPermission('manage_users') && (
+                <Link to="/admin/users" className="text-brand-green hover:underline">Manage Users</Link>
+              )}
+              {hasPermission('manage_profiles') && (
+                <Link to="/admin/profiles" className="text-brand-green hover:underline">Profiles</Link>
+              )}
+              {hasPermission('manage_roles') && (
+                <Link to="/admin/roles" className="text-brand-green hover:underline">Roles</Link>
+              )}
+              {hasPermission('view_reports') && (
+                <Link to="/admin/reports" className="text-brand-green hover:underline">Reports</Link>
+              )}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { label: 'Total Accounts', value: accountData.stats.totalUsers, sub: `${accountData.stats.activeUsers} active`, icon: Users, to: '/admin/users', blue: true },
+              { label: 'Member Accounts', value: accountData.stats.memberAccounts, sub: `${accountData.stats.suspendedUsers} suspended`, icon: UserCheck, to: '/admin/profiles', blue: false },
+              { label: 'Admin Tier', value: accountData.stats.adminAccounts, sub: 'Restricted portal roles', icon: ShieldCheck, to: '/admin/roles', blue: true },
+              { label: 'Active Sessions', value: accountData.stats.activeSessions, sub: 'Valid signed-in sessions', icon: KeyRound, to: '/admin/audit-logs', blue: false },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  className="rounded-md border border-border-hairline bg-surface-subtle p-4 hover:border-brand-green transition-colors flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-[11px] font-medium text-ink-muted">{item.label}</p>
+                    <p className="text-xl font-bold text-ink tabular-nums mt-0.5">{item.value}</p>
+                    <p className="text-[11px] text-ink-subtle">{item.sub}</p>
+                  </div>
+                  <div
+                    className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
+                      item.blue ? 'bg-brand-green-tint text-brand-green' : 'bg-brand-green-tint text-brand-green'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Real KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {stats.map((stat, idx) => {
@@ -95,14 +175,14 @@ export function AdminDashboardPage() {
             <Link
               key={stat.label}
               to={stat.to}
-              className="bg-surface border border-border-hairline rounded-lg p-5 hover:border-brand-blue transition-colors flex flex-col justify-between gap-3"
+              className="bg-surface border border-border-hairline rounded-lg p-5 hover:border-brand-green transition-colors flex flex-col justify-between gap-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <p className="text-xs font-medium text-ink-muted">{stat.label}</p>
                 <div
                   className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
                     isBlue
-                      ? 'bg-brand-blue-tint text-brand-blue-dark'
+                      ? 'bg-brand-green-tint text-brand-green'
                       : 'bg-brand-green-tint text-brand-green'
                   }`}
                 >
@@ -145,7 +225,7 @@ export function AdminDashboardPage() {
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="count" fill="var(--brand-blue-dark)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="count" fill="var(--brand-green)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -194,23 +274,23 @@ export function AdminDashboardPage() {
           <span className="text-xs text-ink-subtle">Live queue</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <Link to="/admin/research" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+          <Link to="/admin/research" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-green transition-colors">
             <p className="font-semibold text-ink tabular-nums">
               {db.researchProjects.filter((r) => r.publishStatus === 'in_review' || r.publishStatus === 'draft').length}
             </p>
             <p className="text-ink-subtle mt-0.5">Research drafts / in review</p>
           </Link>
-          <Link to="/admin/publications" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+          <Link to="/admin/publications" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-green transition-colors">
             <p className="font-semibold text-ink tabular-nums">
               {db.publications.filter((p) => p.status === 'in_review' || p.status === 'draft').length}
             </p>
             <p className="text-ink-subtle mt-0.5">Publications awaiting release</p>
           </Link>
-          <Link to="/admin/messages" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+          <Link to="/admin/messages" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-green transition-colors">
             <p className="font-semibold text-ink tabular-nums">{unreadMessages}</p>
             <p className="text-ink-subtle mt-0.5">Unread contact messages</p>
           </Link>
-          <Link to="/admin/inquiries" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-blue transition-colors">
+          <Link to="/admin/inquiries" className="rounded-md border border-border-hairline bg-surface-subtle p-3.5 hover:border-brand-green transition-colors">
             <p className="font-semibold text-ink tabular-nums">
               {db.partnershipInquiries.filter((i) => i.status === 'new').length}
             </p>
@@ -225,32 +305,46 @@ export function AdminDashboardPage() {
           <div className="px-5 py-4 border-b border-border-hairline flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">Recent Administrative Activity</h2>
             {can('view_audit_logs') && (
-              <Link to="/admin/audit-logs" className="text-xs font-semibold text-brand-blue-dark hover:underline">
+              <Link to="/admin/audit-logs" className="text-xs font-semibold text-brand-green hover:underline">
                 View all logs
               </Link>
             )}
           </div>
           <div className="divide-y divide-border-hairline">
-            {recentLogs.map((log) => (
-              <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
-                <div className="min-w-0">
-                  <p className="text-ink font-medium">{log.summary}</p>
-                  <p className="text-ink-subtle mt-0.5">
-                    {log.actorName} · <span className="capitalize">{log.entityType.replace('_', ' ')}</span>
-                  </p>
-                </div>
-                <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
-                  {formatDateShort(log.timestamp)}
-                </span>
-              </div>
-            ))}
+            {accountData && accountData.recentLogs.length > 0
+              ? accountData.recentLogs.slice(0, 7).map((log) => (
+                  <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
+                    <div className="min-w-0">
+                      <p className="text-ink font-medium">{log.summary}</p>
+                      <p className="text-ink-subtle mt-0.5">
+                        {log.actor_name} · <span className="capitalize">{log.entity_type.replace(/_/g, ' ')}</span>
+                      </p>
+                    </div>
+                    <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
+                      {formatDateShort(log.timestamp)}
+                    </span>
+                  </div>
+                ))
+              : recentLogs.map((log) => (
+                  <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
+                    <div className="min-w-0">
+                      <p className="text-ink font-medium">{log.summary}</p>
+                      <p className="text-ink-subtle mt-0.5">
+                        {log.actorName} · <span className="capitalize">{log.entityType.replace(/_/g, ' ')}</span>
+                      </p>
+                    </div>
+                    <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
+                      {formatDateShort(log.timestamp)}
+                    </span>
+                  </div>
+                ))}
           </div>
         </div>
 
         <div className="lg:col-span-5 bg-surface border border-border-hairline rounded-lg overflow-hidden">
           <div className="px-5 py-4 border-b border-border-hairline flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">Recent Partnership Inquiries</h2>
-            <Link to="/admin/inquiries" className="text-xs font-semibold text-brand-blue-dark hover:underline">
+            <Link to="/admin/inquiries" className="text-xs font-semibold text-brand-green hover:underline">
               Manage
             </Link>
           </div>

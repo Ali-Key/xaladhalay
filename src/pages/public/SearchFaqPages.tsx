@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { WORK_AREAS } from '../../data/initialDatabase';
 import { formatDateShort } from '../../utils/security';
@@ -195,12 +195,12 @@ export function GlobalSearchPage() {
                 }}
                 placeholder="Search by keyword, topic, author, or region..."
                 aria-label="Search institutional content"
-                className="w-full h-11 rounded-md border border-border-control bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-blue-dark"
+                className="w-full h-11 rounded-md border border-border-control bg-surface pl-10 pr-4 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-green"
               />
             </div>
             <button
               type="submit"
-              className="h-11 px-6 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover transition-colors cursor-pointer shrink-0"
+              className="h-11 px-6 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover transition-colors cursor-pointer shrink-0"
             >
               Search
             </button>
@@ -215,7 +215,7 @@ export function GlobalSearchPage() {
                 onClick={() => setScope(opt.value)}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   scope === opt.value
-                    ? 'bg-brand-blue-dark text-white'
+                    ? 'bg-brand-green text-white'
                     : 'bg-surface border border-border-control text-ink-muted hover:text-ink'
                 }`}
               >
@@ -257,7 +257,7 @@ export function GlobalSearchPage() {
                 <Link
                   key={item.id}
                   to={item.to}
-                  className="bg-surface border border-border-hairline rounded-md p-5 sm:p-6 hover:border-brand-blue transition-colors flex flex-col gap-2"
+                  className="bg-surface border border-border-hairline rounded-md p-5 sm:p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-semibold text-brand-green">
@@ -272,8 +272,8 @@ export function GlobalSearchPage() {
                   <p className="text-sm text-ink-muted line-clamp-2 max-w-3xl">
                     {item.summary}
                   </p>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-blue-dark mt-1">
-                    Open record <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-green mt-1">
+                    Open record
                   </span>
                 </Link>
               ))}
@@ -325,7 +325,7 @@ export function FaqPage() {
           {faqs.map((item) => (
             <details
               key={item.q}
-              className="group bg-surface border border-border-hairline rounded-md open:border-brand-blue transition-colors"
+              className="group bg-surface border border-border-hairline rounded-md open:border-brand-green transition-colors"
             >
               <summary className="list-none px-6 py-4 flex items-center justify-between gap-4 cursor-pointer text-sm sm:text-base font-semibold text-ink">
                 <span>{item.q}</span>
@@ -349,9 +349,9 @@ export function FaqPage() {
             </div>
             <Link
               to="/contact"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover transition-colors whitespace-nowrap"
             >
-              Contact Us <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              Contact Us
             </Link>
           </div>
         </div>

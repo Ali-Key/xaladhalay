@@ -28,10 +28,59 @@ interface CacheEntry<T> {
 const responseCache = new Map<string, CacheEntry<unknown>>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 
+const COLUMN_NAME_RE = /^[a-z_][a-z0-9_]*$/;
+
+export type PostgrestOperator = 'eq' | 'neq' | 'ilike' | 'gte' | 'lte' | 'is';
+
+export interface PostgrestFilter {
+  column: string;
+  op: PostgrestOperator;
+  value: string;
+}
+
+const ALLOWED_OPERATORS = new Set<PostgrestOperator>([
+  'eq',
+  'neq',
+  'ilike',
+  'gte',
+  'lte',
+  'is',
+]);
+
+function getValidatedSupabaseUrl(): string {
+  const raw = String(import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const parsed = new URL(raw);
+  const isLocalHttp =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error('Supabase URL must use HTTPS.');
+  }
+  return parsed.origin;
+}
+
+function encodeFilters(filters?: PostgrestFilter[]): string {
+  if (!filters || filters.length === 0) return '';
+  const parts: string[] = [];
+  for (const f of filters) {
+    if (!COLUMN_NAME_RE.test(f.column) || !ALLOWED_OPERATORS.has(f.op)) {
+      throw new Error('Invalid query filter.');
+    }
+    parts.push(`${encodeURIComponent(f.column)}=${f.op}.${encodeURIComponent(f.value)}`);
+  }
+  return parts.length > 0 ? `&${parts.join('&')}` : '';
+}
+
 export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
-  );
+  const raw = String(import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+  if (!raw || !anonKey) return false;
+  try {
+    getValidatedSupabaseUrl();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function invalidateCache(prefix?: string): void {
@@ -62,7 +111,7 @@ async function cachedFetch<T>(
     return pending;
   }
 
-  const baseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
+  const baseUrl = getValidatedSupabaseUrl();
   const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
 
   const promise = (async () => {
@@ -75,7 +124,7 @@ async function cachedFetch<T>(
       },
     });
     if (!res.ok) {
-      throw new Error(`Query failed (${res.status}) for ${path}`);
+      throw new Error(`Data request failed (${res.status})`);
     }
     const data = (await res.json()) as T;
     responseCache.set(cacheKey, { data, expiresAt: Date.now() + ttlMs });
@@ -153,18 +202,20 @@ export async function fetchPaginatedTable<T>(
   table: 'research_projects' | 'publications' | 'news_articles',
   page: number,
   pageSize = 9,
-  extraFilter = ''
+  filters?: PostgrestFilter[]
 ): Promise<{ items: T[]; total: number }> {
-  const from = Math.max(0, (page - 1) * pageSize);
-  const to = from + pageSize - 1;
+  const safePage = Math.max(1, Math.floor(Number.isFinite(page) ? page : 1));
+  const safePageSize = Math.min(100, Math.max(1, Math.floor(Number.isFinite(pageSize) ? pageSize : 9)));
+  const from = (safePage - 1) * safePageSize;
+  const to = from + safePageSize - 1;
   const cols =
     table === 'research_projects'
       ? LIST_COLUMNS.research
       : table === 'publications'
       ? LIST_COLUMNS.publications
       : LIST_COLUMNS.news;
-  const filter = extraFilter ? `&${extraFilter}` : '';
-  const path = `${table}?select=${cols}${filter}`;
+  const filterQuery = encodeFilters(filters);
+  const path = `${table}?select=${cols}${filterQuery}`;
   const cacheKey = `page:${path}:${from}-${to}`;
 
   const cached = responseCache.get(cacheKey) as CacheEntry<{ items: T[]; total: number }> | undefined;
@@ -172,7 +223,7 @@ export async function fetchPaginatedTable<T>(
     return cached.data;
   }
 
-  const baseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
+  const baseUrl = getValidatedSupabaseUrl();
   const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
 
   const res = await fetchWithTimeout(`${baseUrl}/rest/v1/${path}`, {

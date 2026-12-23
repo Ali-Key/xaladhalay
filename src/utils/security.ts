@@ -53,8 +53,14 @@ export async function verifyPassword(
 
 export function isSafeUrl(url: string | undefined): boolean {
   if (!url) return false;
-  if (url.startsWith('/')) return true;
-  if (url.startsWith('data:image/')) return true;
+  if (url.startsWith('/') && !url.startsWith('//')) return true;
+  if (
+    url.startsWith('data:image/jpeg;base64,') ||
+    url.startsWith('data:image/png;base64,') ||
+    url.startsWith('data:image/webp;base64,')
+  ) {
+    return true;
+  }
   if (url.startsWith('data:application/pdf;base64,')) return true;
   try {
     const parsed = new URL(url);

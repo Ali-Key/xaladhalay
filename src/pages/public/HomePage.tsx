@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
   Calendar,
   BookOpen,
   Scale,
@@ -56,7 +55,7 @@ export function HomePage() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center gap-6">
             <p className="inline-flex items-center gap-2.5 text-xs font-semibold text-brand-green tracking-[0.04em]">
-              <span className="inline-block w-7 h-[2px] bg-brand-blue" aria-hidden="true" />
+              <span className="inline-block w-7 h-[2px] bg-brand-green" aria-hidden="true" />
               {s.shortName} · {s.location}
             </p>
             <h1 className="font-display text-4xl lg:text-5xl font-bold text-ink leading-[1.12] tracking-[-0.02em] text-balance">
@@ -68,10 +67,9 @@ export function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/our-work"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover transition-colors whitespace-nowrap"
               >
                 <span>Discover Our Work</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
               <Link
                 to="/research"
@@ -116,9 +114,9 @@ export function HomePage() {
             </p>
             <Link
               to="/about/history"
-              className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline w-fit"
+              className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline w-fit"
             >
-              Read our origin story <ArrowRight className="w-4 h-4" />
+              Read our origin story
             </Link>
           </div>
 
@@ -135,7 +133,7 @@ export function HomePage() {
               </p>
             </div>
             <div className="bg-surface border border-border-hairline rounded-md p-6 flex flex-col gap-2.5">
-              <p className="text-xs font-semibold text-brand-blue-dark">
+              <p className="text-xs font-semibold text-brand-green">
                 Vision
               </p>
               <h3 className="font-title text-lg font-semibold text-ink">
@@ -166,9 +164,9 @@ export function HomePage() {
             </div>
             <Link
               to="/our-work"
-              className="text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline whitespace-nowrap"
+              className="text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline whitespace-nowrap"
             >
-              View all focus areas →
+              View all focus areas
             </Link>
           </div>
 
@@ -179,14 +177,13 @@ export function HomePage() {
                 <Link
                   key={area.slug}
                   to={`/our-work/${area.slug}`}
-                  className="group bg-surface-muted border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-blue hover:bg-surface transition-colors"
+                  className="group bg-surface-muted border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-green hover:bg-surface transition-colors"
                 >
                   <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <Icon className="w-6 h-6 text-brand-green" strokeWidth={1.75} />
-                      <ArrowRight className="w-4 h-4 text-ink-subtle group-hover:text-brand-blue-dark group-hover:translate-x-0.5 transition-all" />
+                    <div className="flex items-center">
+                      <Icon className="w-6 h-6 text-brand-green" strokeWidth={1.75} aria-hidden="true" />
                     </div>
-                    <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-blue-dark transition-colors">
+                    <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-green transition-colors">
                       {area.title}
                     </h3>
                     <p className="text-sm text-ink-subtle leading-relaxed">
@@ -205,7 +202,7 @@ export function HomePage() {
         <div className="max-w-7xl mx-auto flex flex-col gap-10">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-col gap-2">
-              <p className="text-xs font-semibold text-brand-blue-dark">
+              <p className="text-xs font-semibold text-brand-green">
                 Academic Inquiry
               </p>
               <h2 className="font-headline text-3xl lg:text-4xl font-semibold text-ink">
@@ -214,9 +211,9 @@ export function HomePage() {
             </div>
             <Link
               to="/research"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline"
             >
-              View all research <ArrowRight className="w-4 h-4" />
+              View all research
             </Link>
           </div>
 
@@ -237,7 +234,7 @@ export function HomePage() {
                       <span
                         className={
                           leadResearch.projectStatus === 'ongoing'
-                            ? 'text-brand-blue-dark font-semibold'
+                            ? 'text-brand-green font-semibold'
                             : 'text-brand-green font-semibold'
                         }
                       >
@@ -263,9 +260,9 @@ export function HomePage() {
                     </span>
                     <Link
                       to={`/research/${leadResearch.slug}`}
-                      className="text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline whitespace-nowrap"
+                      className="text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline whitespace-nowrap"
                     >
-                      Inspect Topic →
+                      Inspect Topic
                     </Link>
                   </div>
                 </div>
@@ -295,9 +292,9 @@ export function HomePage() {
                     <span className="text-ink-muted">{item.region}</span>
                     <Link
                       to={`/research/${item.slug}`}
-                      className="font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
+                      className="font-semibold text-brand-green hover:text-brand-green-hover hover:underline"
                     >
-                      Read brief →
+                      Read brief
                     </Link>
                   </div>
                 </article>
@@ -328,7 +325,7 @@ export function HomePage() {
               <div
                 key={title}
                 className={`border-t-2 pt-5 flex flex-col gap-2 ${
-                  idx % 2 === 0 ? 'border-brand-blue' : 'border-brand-green'
+                  idx % 2 === 0 ? 'border-brand-green' : 'border-brand-green'
                 }`}
               >
                 <h3 className="font-title text-lg font-semibold text-ink">{title}</h3>
@@ -345,15 +342,15 @@ export function HomePage() {
           <div className="lg:col-span-6 flex flex-col gap-5">
             <div className="flex items-end justify-between border-b border-border-hairline pb-4">
               <div>
-                <p className="text-xs font-semibold text-brand-blue-dark mb-1">
+                <p className="text-xs font-semibold text-brand-green mb-1">
                   Library
                 </p>
                 <h2 className="font-headline text-2xl lg:text-3xl font-semibold text-ink">
                   Latest Publications
                 </h2>
               </div>
-              <Link to="/publications" className="text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
-                Browse Library →
+              <Link to="/publications" className="text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline">
+                Browse Library
               </Link>
             </div>
             <div className="flex flex-col gap-4">
@@ -361,7 +358,7 @@ export function HomePage() {
                 <Link
                   key={pub.id}
                   to={`/publications/${pub.slug}`}
-                  className="bg-surface border border-border-hairline rounded-md p-5 hover:border-brand-blue transition-colors flex flex-col gap-2"
+                  className="bg-surface border border-border-hairline rounded-md p-5 hover:border-brand-green transition-colors flex flex-col gap-2"
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-brand-green">{pub.categoryName}</span>
@@ -386,8 +383,8 @@ export function HomePage() {
                   Programs & Activities
                 </h2>
               </div>
-              <Link to="/programs" className="text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
-                All Programs →
+              <Link to="/programs" className="text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline">
+                All Programs
               </Link>
             </div>
             <div className="flex flex-col gap-4">
@@ -395,7 +392,7 @@ export function HomePage() {
                 <Link
                   key={prog.id}
                   to={`/programs/${prog.slug}`}
-                  className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-blue transition-colors flex flex-col"
+                  className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col"
                 >
                   <div className="h-56 overflow-hidden border-b border-border-hairline">
                     <SafeImage
@@ -431,8 +428,8 @@ export function HomePage() {
               <h2 className="font-headline text-2xl lg:text-3xl font-semibold text-ink">
                 Latest News & Insights
               </h2>
-              <Link to="/news" className="text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
-                View all →
+              <Link to="/news" className="text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline">
+                View all
               </Link>
             </div>
             <div className="flex flex-col gap-4">
@@ -440,10 +437,10 @@ export function HomePage() {
                 <Link
                   key={article.id}
                   to={`/news/${article.slug}`}
-                  className="bg-surface-muted border border-border-hairline rounded-md p-6 hover:border-brand-blue transition-colors flex flex-col gap-2"
+                  className="bg-surface-muted border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
                 >
                   <div className="text-xs text-ink-subtle flex items-center gap-2">
-                    <span className="font-semibold text-brand-blue-dark">{article.category}</span>
+                    <span className="font-semibold text-brand-green">{article.category}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{formatDateShort(article.publicationDate)}</span>
                   </div>
@@ -461,8 +458,8 @@ export function HomePage() {
               <h2 className="font-headline text-2xl lg:text-3xl font-semibold text-ink">
                 Upcoming Events
               </h2>
-              <Link to="/events" className="text-sm font-semibold text-brand-blue-dark hover:text-brand-blue-hover hover:underline">
-                View all →
+              <Link to="/events" className="text-sm font-semibold text-brand-green hover:text-brand-green-hover hover:underline">
+                View all
               </Link>
             </div>
             <div className="flex flex-col gap-4">
@@ -470,7 +467,7 @@ export function HomePage() {
                 <Link
                   key={ev.id}
                   to={`/events/${ev.slug}`}
-                  className="bg-surface-muted border border-border-hairline rounded-md p-6 hover:border-brand-blue transition-colors flex flex-col gap-2"
+                  className="bg-surface-muted border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
                 >
                   <div className="flex items-center gap-2 text-xs font-semibold text-brand-green">
                     <Calendar className="w-4 h-4 shrink-0" />
@@ -490,7 +487,7 @@ export function HomePage() {
       {/* 10. Partnership CTA & 11. Contact */}
       <section className="py-16 lg:py-20 px-4 sm:px-6 bg-surface-muted">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-7 bg-brand-blue-tint border border-brand-blue/30 rounded-md p-8 lg:p-10 flex flex-col justify-center gap-4">
+          <div className="lg:col-span-7 bg-brand-green-tint border border-brand-green/30 rounded-md p-8 lg:p-10 flex flex-col justify-center gap-4">
             <p className="text-xs font-semibold text-brand-green">
               Institutional Collaboration
             </p>
@@ -503,9 +500,9 @@ export function HomePage() {
             <div className="pt-2">
               <Link
                 to="/contact?mode=partnership"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover transition-colors"
               >
-                Submit Partnership Inquiry <ArrowRight className="w-4 h-4" />
+                Submit Partnership Inquiry
               </Link>
             </div>
           </div>

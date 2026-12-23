@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Calendar, CheckCircle2, ExternalLink, Mail, MapPin, Phone, ArrowLeft } from 'lucide-react';
+import { Calendar, CheckCircle2, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { z } from 'zod';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
@@ -21,7 +21,7 @@ export function ProgramsPage() {
         <div className="py-20 px-6 text-center">
           <h1 className="font-headline text-3xl font-semibold mb-3">Program Not Found</h1>
           <Link to="/programs" className="text-sm font-semibold text-brand-green hover:underline">
-            ← Back to Programs
+            Back to Programs
           </Link>
         </div>
       );
@@ -63,7 +63,7 @@ export function ProgramsPage() {
               </div>
             </div>
             <Link to="/programs" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
-              <ArrowLeft className="w-4 h-4" /> Back to Programs
+              Back to Programs
             </Link>
           </div>
         </section>
@@ -119,7 +119,7 @@ export function NewsPage() {
         <div className="py-20 px-6 text-center">
           <h1 className="font-headline text-3xl font-semibold mb-3">Article Not Found</h1>
           <Link to="/news" className="text-sm font-semibold text-brand-green hover:underline">
-            ← Back to News
+            Back to News
           </Link>
         </div>
       );
@@ -143,7 +143,7 @@ export function NewsPage() {
               <p>{article.content}</p>
             </div>
             <Link to="/news" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
-              <ArrowLeft className="w-4 h-4" /> Back to News & Insights
+              Back to News & Insights
             </Link>
           </div>
         </article>
@@ -173,7 +173,7 @@ export function NewsPage() {
               )}
               <div className="p-6 flex flex-col gap-2">
                 <p className="text-xs text-ink-muted">
-                  <span className="font-semibold text-brand-blue-dark">{item.category}</span> ·{' '}
+                  <span className="font-semibold text-brand-green">{item.category}</span> ·{' '}
                   <span className="tabular-nums">{formatDateShort(item.publicationDate)}</span>
                 </p>
                 <h2 className="font-title text-lg font-semibold text-ink leading-snug">
@@ -202,7 +202,7 @@ export function EventsPage() {
         <div className="py-20 px-6 text-center">
           <h1 className="font-headline text-3xl font-semibold mb-3">Event Not Found</h1>
           <Link to="/events" className="text-sm font-semibold text-brand-green hover:underline">
-            ← Back to Events
+            Back to Events
           </Link>
         </div>
       );
@@ -221,7 +221,7 @@ export function EventsPage() {
               <strong>Participation:</strong> {ev.registrationInfo}
             </div>
             <Link to="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
-              <ArrowLeft className="w-4 h-4" /> Back to Events
+              Back to Events
             </Link>
           </div>
         </section>
@@ -290,7 +290,7 @@ export function GalleryPage() {
                 onClick={() => setCat(c)}
                 className={`px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer ${
                   cat === c
-                    ? 'bg-brand-blue-dark text-white'
+                    ? 'bg-brand-green text-white'
                     : 'bg-surface border border-border-control text-ink-muted hover:text-ink'
                 }`}
               >
@@ -341,7 +341,7 @@ export function TeamPage() {
         <div className="py-20 px-6 text-center">
           <h1 className="font-headline text-3xl font-semibold mb-3">Profile Not Found</h1>
           <Link to="/team" className="text-sm font-semibold text-brand-green hover:underline">
-            ← Back to Team
+            Back to Team
           </Link>
         </div>
       );
@@ -358,7 +358,7 @@ export function TeamPage() {
             <p className="text-xs font-semibold text-brand-green">{member.unit}</p>
             <p className="text-base text-ink-muted leading-relaxed">{member.biography}</p>
             <Link to="/team" className="text-sm font-semibold text-brand-green hover:underline pt-2">
-              ← Back to Team
+              Back to Team
             </Link>
           </div>
         </section>
@@ -496,7 +496,7 @@ export function ContactPage() {
                 }}
                 className={`px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
                   mode === 'contact'
-                    ? 'bg-brand-blue-dark text-white'
+                    ? 'bg-brand-green text-white'
                     : 'bg-surface-muted text-ink-subtle hover:text-ink'
                 }`}
               >
@@ -513,7 +513,7 @@ export function ContactPage() {
                 }}
                 className={`px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
                   mode === 'partnership'
-                    ? 'bg-brand-blue-dark text-white'
+                    ? 'bg-brand-green text-white'
                     : 'bg-surface-muted text-ink-subtle hover:text-ink'
                 }`}
               >
@@ -574,7 +574,7 @@ export function ContactPage() {
                 </label>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover w-fit cursor-pointer"
+                  className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover w-fit cursor-pointer"
                 >
                   Send Message
                 </button>
@@ -645,7 +645,7 @@ export function ContactPage() {
                 </label>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-md bg-brand-blue-dark text-white text-sm font-semibold hover:bg-brand-blue-hover w-fit cursor-pointer"
+                  className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover w-fit cursor-pointer"
                 >
                   Submit Partnership Inquiry
                 </button>
@@ -687,7 +687,7 @@ export function ContactPage() {
                         href={s.socialLinks.facebook}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-medium text-brand-blue-dark hover:text-brand-blue-hover hover:underline"
+                        className="font-medium text-brand-green hover:text-brand-green-hover hover:underline"
                       >
                         Xaladhalay 4 Peace Studies
                       </a>
@@ -705,6 +705,8 @@ export function ContactPage() {
 
 /* -------------------- LEGAL -------------------- */
 export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
+  const { db } = usePlatform();
+  const s = db.siteSettings;
   const isPrivacy = kind === 'privacy';
   return (
     <div className="flex flex-col">
@@ -717,24 +719,76 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
         description="Institutional data stewardship and public archive usage terms."
       />
       <section className="py-12 px-4 sm:px-6 bg-bg-page">
-        <div className="max-w-3xl mx-auto bg-surface border border-border-hairline rounded-md p-8 flex flex-col gap-4 text-sm text-ink-muted leading-relaxed">
+        <div className="max-w-3xl mx-auto bg-surface border border-border-hairline rounded-md p-6 sm:p-8 flex flex-col gap-6 text-sm text-ink-muted leading-relaxed">
           {isPrivacy ? (
             <>
-              <p>
-                Xaladhalay Institute of Peace Studies and Reconciliation respects the privacy of all researchers, partners, and visitors.
-              </p>
-              <p>
-                Contact messages and partnership inquiries submitted through this portal are used solely for institutional correspondence. In this local preview environment, data is stored strictly in your browser until connected to a live Supabase PostgreSQL instance.
-              </p>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">1. Information We Collect</h2>
+                <p>
+                  {s.institutionName} collects only the information you voluntarily submit through the public contact or partnership inquiry forms (such as your name, organization, email address, subject, and message). Public browsing of research records and publications does not require an account.
+                </p>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">2. How Information Is Used</h2>
+                <p>
+                  Submitted inquiries are used strictly for institutional correspondence, academic collaboration, and partnership review. We do not sell, rent, or trade visitor information with third parties.
+                </p>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">3. Storage and Preview Environment</h2>
+                <p>
+                  In this browser-based preview environment, form submissions and editorial records are stored locally in your browser via <code>localStorage</code> rather than on a remote server. When connected to a live PostgreSQL / Supabase deployment, records are protected by server-side access controls and encrypted transport.
+                </p>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">4. Your Rights and Contact</h2>
+                <p>
+                  You may request access to, correction of, or removal of correspondence you have submitted by emailing{' '}
+                  <a href={`mailto:${s.email}`} className="font-medium text-brand-green hover:underline">
+                    {s.email}
+                  </a>{' '}
+                  or using the{' '}
+                  <Link to="/contact" className="font-medium text-brand-green hover:underline">
+                    Contact page
+                  </Link>
+                  .
+                </p>
+              </section>
             </>
           ) : (
             <>
-              <p>
-                Published research records and educational resources may be cited for academic, civic, and non-commercial purposes with proper attribution to Xaladhalay Institute of Peace Studies and Reconciliation.
-              </p>
-              <p>
-                Ongoing inquiries remain subject to peer review prior to final release.
-              </p>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">1. Use of Published Materials</h2>
+                <p>
+                  Published research records, policy briefs, and educational resources may be cited and shared for academic, civic, and non-commercial purposes with clear attribution to {s.institutionName}.
+                </p>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">2. Ongoing Research and Accuracy</h2>
+                <p>
+                  Ongoing research entries describe active institutional inquiries and remain subject to peer review and revision prior to final publication. Materials are provided for informational and educational reference.
+                </p>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">3. Acceptable Use</h2>
+                <p>
+                  Visitors agree not to misuse public forms, attempt unauthorized access to the administrative portal, or misrepresent institutional authorship. Unauthorized access attempts are strictly prohibited.
+                </p>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-headline text-lg font-semibold text-ink">4. Institutional Inquiries</h2>
+                <p>
+                  For permission to reproduce full reports or inquire about institutional collaborations, please contact{' '}
+                  <a href={`mailto:${s.email}`} className="font-medium text-brand-green hover:underline">
+                    {s.email}
+                  </a>{' '}
+                  or submit a request via the{' '}
+                  <Link to="/contact?mode=partnership" className="font-medium text-brand-green hover:underline">
+                    Partnership Inquiry form
+                  </Link>
+                  .
+                </p>
+              </section>
             </>
           )}
         </div>

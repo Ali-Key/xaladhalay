@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { WORK_AREAS } from '../../data/initialDatabase';
 import { usePlatform } from '../../context/PlatformContext';
 import { PageHero } from './AboutPages';
@@ -16,8 +16,8 @@ export function OurWorkPage() {
           <h1 className="font-headline text-3xl font-semibold text-ink mb-3">
             Focus Area Not Found
           </h1>
-          <Link to="/our-work" className="text-sm font-semibold text-brand-blue-dark hover:underline">
-            Return to Our Work →
+          <Link to="/our-work" className="text-sm font-semibold text-brand-green hover:underline">
+            Return to Our Work
           </Link>
         </div>
       );
@@ -70,9 +70,9 @@ export function OurWorkPage() {
                       <Link
                         key={r.id}
                         to={`/research/${r.slug}`}
-                        className="bg-surface border border-border-hairline rounded-md p-5 hover:border-brand-blue transition-colors flex flex-col gap-2"
+                        className="bg-surface border border-border-hairline rounded-md p-5 hover:border-brand-green transition-colors flex flex-col gap-2"
                       >
-                        <span className="text-xs font-semibold text-brand-blue-dark capitalize">
+                        <span className="text-xs font-semibold text-brand-green capitalize">
                           {r.projectStatus} · {r.region}
                         </span>
                         <h3 className="font-title text-base font-semibold text-ink">
@@ -96,7 +96,7 @@ export function OurWorkPage() {
                     to={`/our-work/${w.slug}`}
                     className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                       w.slug === slug
-                        ? 'bg-brand-blue-tint text-brand-blue-dark font-semibold'
+                        ? 'bg-brand-green-tint text-brand-green font-semibold'
                         : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
                     }`}
                   >
@@ -127,16 +127,16 @@ export function OurWorkPage() {
             <Link
               key={area.slug}
               to={`/our-work/${area.slug}`}
-              className="group bg-surface border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-blue transition-colors"
+              className="group bg-surface border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-green transition-colors"
             >
               <div className="flex flex-col gap-2.5">
-                <h2 className="font-headline text-2xl font-semibold text-ink group-hover:text-brand-blue-dark transition-colors">
+                <h2 className="font-headline text-2xl font-semibold text-ink group-hover:text-brand-green transition-colors">
                   {area.title}
                 </h2>
                 <p className="text-sm text-ink-muted leading-relaxed">{area.tagline}</p>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue-dark">
-                Learn more <ArrowRight className="w-4 h-4" />
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green">
+                Learn more
               </span>
             </Link>
           ))}
