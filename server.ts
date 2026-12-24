@@ -510,7 +510,13 @@ async function createApp() {
     try {
       db.prepare('SELECT 1 AS ok').get();
       const rawUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-      const rawKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+      const rawKey = (
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        process.env.SUPABASE_PUBLISHABLE_KEY ||
+        process.env.SUPABASE_ANON_KEY ||
+        ''
+      ).trim();
       let supabaseUrlValid = false;
       let supabaseOrigin = '';
       if (rawUrl) {
@@ -545,11 +551,56 @@ async function createApp() {
             headers: pingHeaders,
             signal: controller.signal,
           });
-          supabaseStatus = {
-            reachable: ping.ok,
-            status: ping.status,
-            ...(ping.ok ? {} : { reason: ping.status === 404 ? 'schema_missing' : 'http_error' }),
-          };
+          if (ping.ok) {
+            const publicTables = [
+              'site_settings',
+              'work_areas',
+              'faqs',
+              'navigation_items',
+              'pages',
+              'research_categories',
+              'research_projects',
+              'publication_categories',
+              'publications',
+              'programs',
+              'news_articles',
+              'events',
+              'gallery_items',
+              'team_members',
+            ];
+            const counts: Record<string, number | string> = {};
+            await Promise.all(
+              publicTables.map(async (tbl) => {
+                try {
+                  const r = await fetch(`${supabaseOrigin}/rest/v1/${tbl}?select=*&limit=0`, {
+                    method: 'HEAD',
+                    headers: { ...pingHeaders, Prefer: 'count=exact' },
+                    signal: controller.signal,
+                  });
+                  if (!r.ok) {
+                    counts[tbl] = `HTTP_${r.status}`;
+                    return;
+                  }
+                  const cr = r.headers.get('content-range') || '';
+                  const m = cr.match(/\/(\d+)$/);
+                  counts[tbl] = m ? Number(m[1]) : 0;
+                } catch {
+                  counts[tbl] = 'ERR';
+                }
+              })
+            );
+            supabaseStatus = {
+              reachable: true,
+              status: ping.status,
+              ...({ publicTables: counts } as Record<string, unknown>),
+            };
+          } else {
+            supabaseStatus = {
+              reachable: false,
+              status: ping.status,
+              reason: ping.status === 404 ? 'schema_missing' : 'http_error',
+            };
+          }
         } catch {
           supabaseStatus = { reachable: false, reason: 'network_error' };
         } finally {

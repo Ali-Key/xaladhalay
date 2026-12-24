@@ -71,9 +71,17 @@ function encodeFilters(filters?: PostgrestFilter[]): string {
   return parts.length > 0 ? `&${parts.join('&')}` : '';
 }
 
+function getSupabasePublicKey(): string {
+  return String(
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      import.meta.env.VITE_SUPABASE_ANON_KEY ||
+      ''
+  ).trim();
+}
+
 export function isSupabaseConfigured(): boolean {
   const raw = String(import.meta.env.VITE_SUPABASE_URL ?? '').trim();
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+  const anonKey = getSupabasePublicKey();
   if (!raw || !anonKey) return false;
   try {
     getValidatedSupabaseUrl();
@@ -112,7 +120,7 @@ async function cachedFetch<T>(
   }
 
   const baseUrl = getValidatedSupabaseUrl();
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+  const anonKey = getSupabasePublicKey();
 
   const authHeaders: Record<string, string> = {
     apikey: anonKey,
@@ -231,7 +239,7 @@ export async function fetchPaginatedTable<T>(
   }
 
   const baseUrl = getValidatedSupabaseUrl();
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+  const anonKey = getSupabasePublicKey();
 
   const reqHeaders: Record<string, string> = {
     apikey: anonKey,
