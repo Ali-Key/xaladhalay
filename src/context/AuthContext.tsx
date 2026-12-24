@@ -46,13 +46,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshSession = useCallback(async () => {
-    const res = await apiRequest<{ user: AppUser }>('/api/auth/me');
-    if (res.ok && res.data?.user) {
+    const res = await apiRequest<{ authenticated: boolean; user: AppUser | null }>('/api/auth/session');
+    if (res.ok && res.data?.authenticated && res.data.user) {
       setUser(res.data.user);
       return res.data.user;
     }
     setUser(null);
-    if (res.status === 401) {
+    if (res.ok || res.status === 401) {
       setMemoryToken(null);
     }
     return null;

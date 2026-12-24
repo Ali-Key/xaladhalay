@@ -845,6 +845,16 @@ async function createApp() {
     res.json({ user: resolved.user, sessionId: resolved.sessionId });
   });
 
+  app.get('/api/auth/session', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const resolved = resolveAuthenticatedUser(req);
+    if (!resolved) {
+      res.json({ authenticated: false, user: null, sessionId: null });
+      return;
+    }
+    res.json({ authenticated: true, user: resolved.user, sessionId: resolved.sessionId });
+  });
+
   app.post('/api/auth/forgot-password', (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit('forgot', ip, 8, 15 * 60 * 1000)) {
