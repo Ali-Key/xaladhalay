@@ -129,11 +129,7 @@ export function extractSessionToken(req: Request): string | null {
 }
 
 export function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim().slice(0, 64);
-  }
-  return (req.socket?.remoteAddress ?? 'unknown').slice(0, 64);
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64);
 }
 
 /**

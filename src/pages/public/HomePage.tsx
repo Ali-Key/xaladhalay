@@ -13,14 +13,20 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { ASSETS } from '../../data/assets';
-import { WORK_AREAS } from '../../data/initialDatabase';
 import { SafeImage } from '../../components/SafeImage';
 import { formatDateShort } from '../../utils/security';
 
-const AREA_ICONS = [Handshake, Scale, Users, Users, MessageSquare, GraduationCap];
+const AREA_ICON_MAP = {
+  Handshake,
+  Scale,
+  Users,
+  MessageSquare,
+  GraduationCap,
+  BookOpen,
+};
 
 export function HomePage() {
-  const { db } = usePlatform();
+  const { db, loadingContent } = usePlatform();
   const s = db.siteSettings;
 
   const publishedResearch = db.researchProjects.filter(
@@ -171,28 +177,39 @@ export function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {WORK_AREAS.map((area, idx) => {
-              const Icon = AREA_ICONS[idx] ?? BookOpen;
-              return (
-                <Link
-                  key={area.slug}
-                  to={`/our-work/${area.slug}`}
-                  className="group bg-surface-muted border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-green hover:bg-surface transition-colors"
-                >
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center">
-                      <Icon className="w-6 h-6 text-brand-green" strokeWidth={1.75} aria-hidden="true" />
-                    </div>
-                    <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-green transition-colors">
-                      {area.title}
-                    </h3>
-                    <p className="text-sm text-ink-subtle leading-relaxed">
-                      {area.tagline}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
+            {loadingContent && db.workAreas.length === 0
+              ? Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-36 bg-surface-muted border border-border-hairline rounded-md p-6 animate-pulse"
+                    aria-hidden="true"
+                  />
+                ))
+              : db.workAreas.map((area) => {
+                  const Icon =
+                    (area.iconName &&
+                      AREA_ICON_MAP[area.iconName as keyof typeof AREA_ICON_MAP]) ||
+                    BookOpen;
+                  return (
+                    <Link
+                      key={area.slug}
+                      to={`/our-work/${area.slug}`}
+                      className="group bg-surface-muted border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-green hover:bg-surface transition-colors"
+                    >
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center">
+                          <Icon className="w-6 h-6 text-brand-green" strokeWidth={1.75} aria-hidden="true" />
+                        </div>
+                        <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-green transition-colors">
+                          {area.title}
+                        </h3>
+                        <p className="text-sm text-ink-subtle leading-relaxed">
+                          {area.tagline}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
           </div>
         </div>
       </section>

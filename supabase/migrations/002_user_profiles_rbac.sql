@@ -61,7 +61,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_guard_profile_immutable_columns ON public.profiles;
 CREATE TRIGGER trg_guard_profile_immutable_columns

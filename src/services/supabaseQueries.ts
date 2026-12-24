@@ -112,14 +112,21 @@ async function cachedFetch<T>(
   }
 
   const baseUrl = getValidatedSupabaseUrl();
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
+  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+
+  const authHeaders: Record<string, string> = {
+    apikey: anonKey,
+    Accept: 'application/json',
+  };
+  // Legacy anon JWT keys expect Authorization: Bearer; new sb_publishable_ keys use apikey only.
+  if (anonKey.startsWith('eyJ')) {
+    authHeaders.Authorization = `Bearer ${anonKey}`;
+  }
 
   const promise = (async () => {
     const res = await fetchWithTimeout(`${baseUrl}/rest/v1/${path}`, {
       headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
-        Accept: 'application/json',
+        ...authHeaders,
         ...options.headers,
       },
     });
@@ -224,16 +231,20 @@ export async function fetchPaginatedTable<T>(
   }
 
   const baseUrl = getValidatedSupabaseUrl();
-  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
+  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+
+  const reqHeaders: Record<string, string> = {
+    apikey: anonKey,
+    Accept: 'application/json',
+    Range: `${from}-${to}`,
+    Prefer: 'count=exact',
+  };
+  if (anonKey.startsWith('eyJ')) {
+    reqHeaders.Authorization = `Bearer ${anonKey}`;
+  }
 
   const res = await fetchWithTimeout(`${baseUrl}/rest/v1/${path}`, {
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
-      Accept: 'application/json',
-      Range: `${from}-${to}`,
-      Prefer: 'count=exact',
-    },
+    headers: reqHeaders,
   });
 
   if (!res.ok) {

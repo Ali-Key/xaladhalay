@@ -6,11 +6,10 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { INITIAL_DATABASE } from '../data/initialDatabase';
 import type {
-  AuditLog,
   ContactMessage,
   EventRecord,
+  FaqItem,
   GalleryItem,
   MediaAsset,
   NewsArticle,
@@ -24,48 +23,61 @@ import type {
   SiteSettings,
   TeamMember,
   UserRole,
+  WorkAreaInfo,
 } from '../types/platform';
-import {
-  generateId,
-  isSafeUrl,
-} from '../utils/security';
+import { generateId, isSafeUrl } from '../utils/security';
 import { useAuth } from './AuthContext';
 import { apiRequest } from '../services/api';
 
-const DB_STORAGE_KEY = 'xaladhalay_enterprise_db_v2';
+const EMPTY_SITE_SETTINGS: SiteSettings = {
+  institutionName: '',
+  shortName: 'Xaladhalay Institute',
+  tagline: '',
+  logoUrl: '',
+  location: '',
+  email: '',
+  phone: '',
+  website: '',
+  footerDescription: '',
+  defaultSeoTitle: '',
+  defaultMetaDescription: '',
+  socialLinks: {
+    twitter: '',
+    linkedin: '',
+    facebook: '',
+    youtube: '',
+  },
+  updatedAt: '',
+};
+
+const EMPTY_DATABASE: PlatformDatabase = {
+  profiles: [],
+  pages: [],
+  workAreas: [],
+  faqs: [],
+  navigation: [],
+  researchCategories: [],
+  researchProjects: [],
+  publicationCategories: [],
+  publications: [],
+  programs: [],
+  newsArticles: [],
+  events: [],
+  galleryItems: [],
+  teamMembers: [],
+  mediaAssets: [],
+  contactMessages: [],
+  partnershipInquiries: [],
+  notifications: [],
+  siteSettings: EMPTY_SITE_SETTINGS,
+  auditLogs: [],
+};
 
 export interface ToastItem {
   id: string;
   title: string;
   description?: string;
   tone: 'success' | 'error' | 'info';
-}
-
-
-
-function loadDatabase(): PlatformDatabase {
-  try {
-    const raw = localStorage.getItem(DB_STORAGE_KEY);
-    if (!raw) return INITIAL_DATABASE;
-    const parsed = JSON.parse(raw) as Partial<PlatformDatabase>;
-    return {
-      ...INITIAL_DATABASE,
-      ...parsed,
-      siteSettings: {
-        ...INITIAL_DATABASE.siteSettings,
-        ...(parsed.siteSettings ?? {}),
-        socialLinks: {
-          ...INITIAL_DATABASE.siteSettings.socialLinks,
-          ...(parsed.siteSettings?.socialLinks ?? {}),
-          facebook:
-            parsed.siteSettings?.socialLinks?.facebook ||
-            INITIAL_DATABASE.siteSettings.socialLinks.facebook,
-        },
-      },
-    };
-  } catch {
-    return INITIAL_DATABASE;
-  }
 }
 
 export type Permission =
@@ -79,6 +91,9 @@ export type Permission =
 
 interface PlatformContextValue {
   db: PlatformDatabase;
+  loadingContent: boolean;
+  contentError: string | null;
+  refreshContent: () => Promise<void>;
   currentUser: SafeUser | null;
   needsAdminSetup: boolean;
   toasts: ToastItem[];
@@ -91,13 +106,13 @@ interface PlatformContextValue {
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
 
-  // Public submissions
+  // Public submissions (persisted in SQLite)
   submitContactMessage: (msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>) => void;
   submitPartnershipInquiry: (
     inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>
   ) => void;
 
-  // Generic CMS mutations (RBAC + Audit Logged)
+  // Centralized CMS mutations (RBAC + Server-Validated + Audit Logged)
   upsertPage: (page: PageRecord) => boolean;
   deletePage: (id: string) => boolean;
 
@@ -121,6 +136,10 @@ interface PlatformContextValue {
 
   upsertTeamMember: (item: TeamMember) => boolean;
   deleteTeamMember: (id: string) => boolean;
+
+  upsertWorkArea: (item: WorkAreaInfo) => boolean;
+  upsertFaq: (item: FaqItem) => boolean;
+  deleteFaq: (id: string) => boolean;
 
   addMediaAsset: (asset: MediaAsset) => boolean;
   updateMediaAsset: (asset: MediaAsset) => boolean;
@@ -147,6 +166,7 @@ interface PlatformContextValue {
     dataUrl: string
   ) => Promise<{ ok: boolean; error?: string; siteSettings?: SiteSettings; message?: string }>;
   removeSiteLogo: () => Promise<{ ok: boolean; error?: string; siteSettings?: SiteSettings; message?: string }>;
+  createDatabaseBackup: () => Promise<{ ok: boolean; fileName?: string; sizeBytes?: number; error?: string }>;
   resetDemoContent: () => void;
 }
 
@@ -154,7 +174,9 @@ const PlatformContext = createContext<PlatformContextValue | null>(null);
 
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
-  const [db, setDb] = useState<PlatformDatabase>(loadDatabase);
+  const [db, setDb] = useState<PlatformDatabase>(EMPTY_DATABASE);
+  const [loadingContent, setLoadingContent] = useState<boolean>(true);
+  const [contentError, setContentError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const currentUser: SafeUser | null = useMemo(() => {
@@ -171,60 +193,79 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     };
   }, [auth.user]);
 
-  useEffect(() => {
-    const persist = () => {
-      try {
-        localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(db));
-      } catch {
-        // Storage quota guard
-      }
-    };
-    const win = globalThis as typeof globalThis & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (typeof win.requestIdleCallback === 'function') {
-      const id = win.requestIdleCallback(persist, { timeout: 1000 });
-      return () => win.cancelIdleCallback?.(id);
-    }
-    const timer = globalThis.setTimeout(persist, 150);
-    return () => globalThis.clearTimeout(timer);
-  }, [db]);
-
-  const applyServerSiteSettings = useCallback((next: SiteSettings) => {
-    setDb((prev) => ({
-      ...prev,
-      siteSettings: next,
-    }));
+  const applyFavicon = useCallback((logoUrl: string) => {
     try {
       const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
       if (
         iconLink &&
-        next.logoUrl &&
-        isSafeUrl(next.logoUrl) &&
-        !next.logoUrl.startsWith('data:application/pdf')
+        logoUrl &&
+        isSafeUrl(logoUrl) &&
+        !logoUrl.startsWith('data:application/pdf')
       ) {
-        iconLink.href = next.logoUrl;
+        iconLink.href = logoUrl;
       }
     } catch {
       // Ignore DOM access issues
     }
   }, []);
 
-  const refreshSiteSettings = useCallback(async () => {
-    try {
-      const res = await apiRequest<{ siteSettings: SiteSettings }>('/api/settings');
-      if (res.ok && res.data?.siteSettings) {
-        applyServerSiteSettings(res.data.siteSettings);
+  const applyServerSiteSettings = useCallback(
+    (next: SiteSettings) => {
+      setDb((prev) => ({
+        ...prev,
+        siteSettings: next,
+      }));
+      applyFavicon(next.logoUrl);
+    },
+    [applyFavicon]
+  );
+
+  const refreshContent = useCallback(async () => {
+    setContentError(null);
+    const endpoint = auth.isAdminTier ? '/api/admin/content/bootstrap' : '/api/content/bootstrap';
+    const res = await apiRequest<Partial<PlatformDatabase>>(endpoint);
+    if (!res.ok || !res.data) {
+      // If admin bootstrap fails (e.g., session expired), fall back to public published data
+      if (auth.isAdminTier) {
+        const pubRes = await apiRequest<Partial<PlatformDatabase>>('/api/content/bootstrap');
+        if (pubRes.ok && pubRes.data) {
+          setDb((prev) => ({ ...EMPTY_DATABASE, ...prev, ...pubRes.data }));
+          if (pubRes.data.siteSettings?.logoUrl) applyFavicon(pubRes.data.siteSettings.logoUrl);
+          setLoadingContent(false);
+          return;
+        }
       }
-    } catch {
-      // Leave current state intact if backend is temporarily unreachable
+      setContentError(res.error ?? 'Unable to load website content from the server.');
+      setLoadingContent(false);
+      return;
     }
-  }, [applyServerSiteSettings]);
+    setDb({
+      ...EMPTY_DATABASE,
+      ...res.data,
+      siteSettings: {
+        ...EMPTY_SITE_SETTINGS,
+        ...(res.data.siteSettings ?? {}),
+        socialLinks: {
+          ...EMPTY_SITE_SETTINGS.socialLinks,
+          ...(res.data.siteSettings?.socialLinks ?? {}),
+        },
+      },
+    });
+    if (res.data.siteSettings?.logoUrl) applyFavicon(res.data.siteSettings.logoUrl);
+    setLoadingContent(false);
+  }, [applyFavicon, auth.isAdminTier]);
 
   useEffect(() => {
-    void refreshSiteSettings();
-  }, [refreshSiteSettings]);
+    if (auth.loading) return;
+    void refreshContent();
+  }, [auth.loading, auth.user?.id, auth.isAdminTier, refreshContent]);
+
+  const refreshSiteSettings = useCallback(async () => {
+    const res = await apiRequest<{ siteSettings: SiteSettings }>('/api/settings');
+    if (res.ok && res.data?.siteSettings) {
+      applyServerSiteSettings(res.data.siteSettings);
+    }
+  }, [applyServerSiteSettings]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -247,32 +288,6 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       return auth.hasPermission(permission);
     },
     [auth]
-  );
-
-  const appendAudit = useCallback(
-    (
-      prev: PlatformDatabase,
-      action: AuditLog['action'],
-      entityType: string,
-      summary: string,
-      entityId?: string,
-      actorOverride?: SafeUser
-    ): AuditLog[] => {
-      const actor = actorOverride ?? currentUser;
-      const entry: AuditLog = {
-        id: generateId('aud'),
-        timestamp: new Date().toISOString(),
-        actorId: actor?.id ?? 'public',
-        actorName: actor?.fullName ?? 'Public Visitor',
-        actorRole: actor?.role ?? 'contributor',
-        action,
-        entityType,
-        entityId,
-        summary,
-      };
-      return [entry, ...prev.auditLogs].slice(0, 200);
-    },
-    [currentUser]
   );
 
   const guardPermission = useCallback(
@@ -319,66 +334,68 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     notify('Signed out', 'Your session has ended.', 'info');
   }, [auth, notify]);
 
+  /* ==================== PUBLIC SUBMISSIONS ==================== */
+
   const submitContactMessage = useCallback(
     (msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>) => {
-      // Explicit allowlist & length clamp (prevents mass assignment & storage abuse)
-      const entry: ContactMessage = {
-        id: generateId('msg'),
-        senderName: String(msg.senderName ?? '').trim().slice(0, 120),
-        email: String(msg.email ?? '').trim().toLowerCase().slice(0, 254),
-        subject: String(msg.subject ?? '').trim().slice(0, 200),
-        message: String(msg.message ?? '').trim().slice(0, 5000),
-        read: false,
-        archived: false,
-        submittedAt: new Date().toISOString(),
-      };
-      setDb((prev) => ({
-        ...prev,
-        contactMessages: [entry, ...prev.contactMessages],
-        auditLogs: appendAudit(
-          prev,
-          'create',
-          'contact_message',
-          `New contact message received from ${entry.senderName}`,
-          entry.id
-        ),
-      }));
-      notify('Message sent', 'Thank you for contacting Xaladhalay Institute.');
+      void (async () => {
+        const res = await apiRequest<{ ok: boolean; message?: ContactMessage }>('/api/public/contact', {
+          method: 'POST',
+          body: {
+            senderName: String(msg.senderName ?? '').trim().slice(0, 120),
+            email: String(msg.email ?? '').trim().toLowerCase().slice(0, 254),
+            subject: String(msg.subject ?? '').trim().slice(0, 200),
+            message: String(msg.message ?? '').trim().slice(0, 5000),
+          },
+        });
+        if (!res.ok || !res.data?.message) {
+          notify('Submission failed', res.error ?? 'Could not save your message.', 'error');
+          return;
+        }
+        const saved = res.data.message;
+        if (auth.isAdminTier && can('manage_inquiries')) {
+          setDb((prev) => ({
+            ...prev,
+            contactMessages: [saved, ...prev.contactMessages],
+          }));
+        }
+        notify('Message sent', 'Thank you for contacting Xaladhalay Institute.');
+      })();
     },
-    [appendAudit, notify]
+    [auth.isAdminTier, can, notify]
   );
 
   const submitPartnershipInquiry = useCallback(
-    (
-      inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>
-    ) => {
-      // Explicit allowlist & length clamp (prevents mass assignment & storage abuse)
-      const entry: PartnershipInquiry = {
-        id: generateId('inq'),
-        organization: String(inq.organization ?? '').trim().slice(0, 160),
-        contactPerson: String(inq.contactPerson ?? '').trim().slice(0, 120),
-        email: String(inq.email ?? '').trim().toLowerCase().slice(0, 254),
-        inquiryType: inq.inquiryType,
-        message: String(inq.message ?? '').trim().slice(0, 5000),
-        submittedAt: new Date().toISOString(),
-        status: 'new',
-        internalNotes: '',
-      };
-      setDb((prev) => ({
-        ...prev,
-        partnershipInquiries: [entry, ...prev.partnershipInquiries],
-        auditLogs: appendAudit(
-          prev,
-          'create',
-          'partnership_inquiry',
-          `Partnership inquiry received from ${entry.organization}`,
-          entry.id
-        ),
-      }));
-      notify('Inquiry submitted', 'Your partnership proposal has been recorded.');
+    (inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>) => {
+      void (async () => {
+        const res = await apiRequest<{ ok: boolean; inquiry?: PartnershipInquiry }>('/api/public/inquiries', {
+          method: 'POST',
+          body: {
+            organization: String(inq.organization ?? '').trim().slice(0, 160),
+            contactPerson: String(inq.contactPerson ?? '').trim().slice(0, 120),
+            email: String(inq.email ?? '').trim().toLowerCase().slice(0, 254),
+            inquiryType: inq.inquiryType,
+            message: String(inq.message ?? '').trim().slice(0, 5000),
+          },
+        });
+        if (!res.ok || !res.data?.inquiry) {
+          notify('Submission failed', res.error ?? 'Could not submit inquiry.', 'error');
+          return;
+        }
+        const saved = res.data.inquiry;
+        if (auth.isAdminTier && can('manage_inquiries')) {
+          setDb((prev) => ({
+            ...prev,
+            partnershipInquiries: [saved, ...prev.partnershipInquiries],
+          }));
+        }
+        notify('Inquiry submitted', 'Your partnership proposal has been recorded.');
+      })();
     },
-    [appendAudit, notify]
+    [auth.isAdminTier, can, notify]
   );
+
+  /* ==================== CENTRALIZED CMS CRUD ==================== */
 
   const upsertPage = useCallback(
     (page: PageRecord) => {
@@ -387,46 +404,45 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid image URL', 'Featured image URL must use https://, a root-relative path, or a raster image data URL.', 'error');
         return false;
       }
-      const effectiveStatus =
-        page.status === 'published' && !can('publish_content') ? 'in_review' : page.status;
-      const record = { ...page, status: effectiveStatus, updatedAt: new Date().toISOString(), updatedBy: currentUser!.fullName };
-      setDb((prev) => {
-        const exists = prev.pages.some((p) => p.id === record.id);
-        return {
-          ...prev,
-          pages: exists
-            ? prev.pages.map((p) => (p.id === record.id ? record : p))
-            : [record, ...prev.pages],
-          auditLogs: appendAudit(
-            prev,
-            effectiveStatus === 'published' ? 'publish' : exists ? 'update' : 'create',
-            'page',
-            `${exists ? 'Updated' : 'Created'} page "${record.title}" (${effectiveStatus})`,
-            record.id
-          ),
-        };
-      });
-      notify('Page saved', `"${record.title}" saved as ${effectiveStatus.replace(/_/g, ' ')}.`);
+      void (async () => {
+        const res = await apiRequest<{ record: PageRecord }>(
+          `/api/admin/content/pages/${encodeURIComponent(page.id)}`,
+          { method: 'PUT', body: page }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save page.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.pages.some((p) => p.id === record.id);
+          return {
+            ...prev,
+            pages: exists ? prev.pages.map((p) => (p.id === record.id ? record : p)) : [record, ...prev.pages],
+          };
+        });
+        notify('Page saved', `"${record.title}" saved as ${record.status.replace(/_/g, ' ')}.`);
+      })();
       return true;
     },
-    [appendAudit, can, currentUser, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deletePage = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete pages')) return false;
-      setDb((prev) => {
-        const target = prev.pages.find((p) => p.id === id);
-        return {
-          ...prev,
-          pages: prev.pages.filter((p) => p.id !== id),
-          auditLogs: appendAudit(prev, 'delete', 'page', `Deleted page "${target?.title ?? id}"`, id),
-        };
-      });
-      notify('Page deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/pages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, pages: prev.pages.filter((p) => p.id !== id) }));
+        notify('Page deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertResearch = useCallback(
@@ -436,59 +452,50 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid image URL', 'Project image URL must use https://, a root-relative path, or a raster image data URL.', 'error');
         return false;
       }
-      const effectivePublish =
-        item.publishStatus === 'published' && !can('publish_content')
-          ? 'in_review'
-          : item.publishStatus;
-      const record: ResearchProject = {
-        ...item,
-        publishStatus: effectivePublish,
-        updatedAt: new Date().toISOString(),
-        authorId: item.authorId ?? currentUser!.id,
-      };
-      setDb((prev) => {
-        const exists = prev.researchProjects.some((r) => r.id === record.id);
-        return {
-          ...prev,
-          researchProjects: exists
-            ? prev.researchProjects.map((r) => (r.id === record.id ? record : r))
-            : [record, ...prev.researchProjects],
-          auditLogs: appendAudit(
-            prev,
-            effectivePublish === 'published' ? 'publish' : exists ? 'update' : 'create',
-            'research_project',
-            `${exists ? 'Updated' : 'Created'} research "${record.title}"`,
-            record.id
-          ),
-        };
-      });
-      notify('Research saved', `"${record.title}" has been saved.`);
+      void (async () => {
+        const res = await apiRequest<{ record: ResearchProject }>(
+          `/api/admin/content/research/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save research project.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.researchProjects.some((r) => r.id === record.id);
+          return {
+            ...prev,
+            researchProjects: exists
+              ? prev.researchProjects.map((r) => (r.id === record.id ? record : r))
+              : [record, ...prev.researchProjects],
+          };
+        });
+        notify('Research saved', `"${record.title}" has been saved.`);
+      })();
       return true;
     },
-    [appendAudit, can, currentUser, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteResearch = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete research projects')) return false;
-      setDb((prev) => {
-        const target = prev.researchProjects.find((r) => r.id === id);
-        return {
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/research/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({
           ...prev,
           researchProjects: prev.researchProjects.filter((r) => r.id !== id),
-          auditLogs: appendAudit(
-            prev,
-            'delete',
-            'research_project',
-            `Deleted research "${target?.title ?? id}"`,
-            id
-          ),
-        };
-      });
-      notify('Research deleted', undefined, 'info');
+        }));
+        notify('Research deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertPublication = useCallback(
@@ -498,57 +505,50 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid document URL', 'PDF URL must use https://, a root-relative path, or a PDF data URL.', 'error');
         return false;
       }
-      const effectiveStatus =
-        item.status === 'published' && !can('publish_content') ? 'in_review' : item.status;
-      const record: Publication = {
-        ...item,
-        status: effectiveStatus,
-        updatedAt: new Date().toISOString(),
-        authorId: item.authorId ?? currentUser!.id,
-      };
-      setDb((prev) => {
-        const exists = prev.publications.some((p) => p.id === record.id);
-        return {
-          ...prev,
-          publications: exists
-            ? prev.publications.map((p) => (p.id === record.id ? record : p))
-            : [record, ...prev.publications],
-          auditLogs: appendAudit(
-            prev,
-            effectiveStatus === 'published' ? 'publish' : exists ? 'update' : 'create',
-            'publication',
-            `${exists ? 'Updated' : 'Created'} publication "${record.title}"`,
-            record.id
-          ),
-        };
-      });
-      notify('Publication saved', `"${record.title}" has been updated.`);
+      void (async () => {
+        const res = await apiRequest<{ record: Publication }>(
+          `/api/admin/content/publications/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save publication.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.publications.some((p) => p.id === record.id);
+          return {
+            ...prev,
+            publications: exists
+              ? prev.publications.map((p) => (p.id === record.id ? record : p))
+              : [record, ...prev.publications],
+          };
+        });
+        notify('Publication saved', `"${record.title}" has been updated.`);
+      })();
       return true;
     },
-    [appendAudit, can, currentUser, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deletePublication = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete publications')) return false;
-      setDb((prev) => {
-        const target = prev.publications.find((p) => p.id === id);
-        return {
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/publications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({
           ...prev,
           publications: prev.publications.filter((p) => p.id !== id),
-          auditLogs: appendAudit(
-            prev,
-            'delete',
-            'publication',
-            `Deleted publication "${target?.title ?? id}"`,
-            id
-          ),
-        };
-      });
-      notify('Publication deleted', undefined, 'info');
+        }));
+        notify('Publication deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertProgram = useCallback(
@@ -558,48 +558,47 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid image URL', 'Program image URL must use https://, a root-relative path, or a raster image data URL.', 'error');
         return false;
       }
-      const effectiveStatus =
-        item.publishStatus === 'published' && !can('publish_content')
-          ? 'in_review'
-          : item.publishStatus;
-      const record = { ...item, publishStatus: effectiveStatus, updatedAt: new Date().toISOString() };
-      setDb((prev) => {
-        const exists = prev.programs.some((p) => p.id === record.id);
-        return {
-          ...prev,
-          programs: exists
-            ? prev.programs.map((p) => (p.id === record.id ? record : p))
-            : [record, ...prev.programs],
-          auditLogs: appendAudit(
-            prev,
-            exists ? 'update' : 'create',
-            'program',
-            `${exists ? 'Updated' : 'Created'} program "${record.title}"`,
-            record.id
-          ),
-        };
-      });
-      notify('Program saved', `"${record.title}" saved.`);
+      void (async () => {
+        const res = await apiRequest<{ record: ProgramRecord }>(
+          `/api/admin/content/programs/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save program.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.programs.some((p) => p.id === record.id);
+          return {
+            ...prev,
+            programs: exists
+              ? prev.programs.map((p) => (p.id === record.id ? record : p))
+              : [record, ...prev.programs],
+          };
+        });
+        notify('Program saved', `"${record.title}" saved.`);
+      })();
       return true;
     },
-    [appendAudit, can, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteProgram = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete programs')) return false;
-      setDb((prev) => {
-        const target = prev.programs.find((p) => p.id === id);
-        return {
-          ...prev,
-          programs: prev.programs.filter((p) => p.id !== id),
-          auditLogs: appendAudit(prev, 'delete', 'program', `Deleted program "${target?.title ?? id}"`, id),
-        };
-      });
-      notify('Program deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/programs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, programs: prev.programs.filter((p) => p.id !== id) }));
+        notify('Program deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertNews = useCallback(
@@ -609,93 +608,91 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid image URL', 'Featured image URL must use https://, a root-relative path, or a raster image data URL.', 'error');
         return false;
       }
-      const effectiveStatus =
-        item.status === 'published' && !can('publish_content') ? 'in_review' : item.status;
-      const record = { ...item, status: effectiveStatus, updatedAt: new Date().toISOString() };
-      setDb((prev) => {
-        const exists = prev.newsArticles.some((n) => n.id === record.id);
-        return {
-          ...prev,
-          newsArticles: exists
-            ? prev.newsArticles.map((n) => (n.id === record.id ? record : n))
-            : [record, ...prev.newsArticles],
-          auditLogs: appendAudit(
-            prev,
-            effectiveStatus === 'published' ? 'publish' : exists ? 'update' : 'create',
-            'news_article',
-            `${exists ? 'Updated' : 'Created'} article "${record.title}"`,
-            record.id
-          ),
-        };
-      });
-      notify('Article saved', `"${record.title}" saved.`);
+      void (async () => {
+        const res = await apiRequest<{ record: NewsArticle }>(
+          `/api/admin/content/news/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save article.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.newsArticles.some((n) => n.id === record.id);
+          return {
+            ...prev,
+            newsArticles: exists
+              ? prev.newsArticles.map((n) => (n.id === record.id ? record : n))
+              : [record, ...prev.newsArticles],
+          };
+        });
+        notify('Article saved', `"${record.title}" saved.`);
+      })();
       return true;
     },
-    [appendAudit, can, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteNews = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete news articles')) return false;
-      setDb((prev) => {
-        const target = prev.newsArticles.find((n) => n.id === id);
-        return {
-          ...prev,
-          newsArticles: prev.newsArticles.filter((n) => n.id !== id),
-          auditLogs: appendAudit(prev, 'delete', 'news_article', `Deleted article "${target?.title ?? id}"`, id),
-        };
-      });
-      notify('Article deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/news/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, newsArticles: prev.newsArticles.filter((n) => n.id !== id) }));
+        notify('Article deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertEvent = useCallback(
     (item: EventRecord) => {
       if (!guardPermission('manage_content', 'edit events')) return false;
-      const effectivePublish =
-        item.publishStatus === 'published' && !can('publish_content')
-          ? 'in_review'
-          : item.publishStatus;
-      const record = { ...item, publishStatus: effectivePublish, updatedAt: new Date().toISOString() };
-      setDb((prev) => {
-        const exists = prev.events.some((e) => e.id === record.id);
-        return {
-          ...prev,
-          events: exists
-            ? prev.events.map((e) => (e.id === record.id ? record : e))
-            : [record, ...prev.events],
-          auditLogs: appendAudit(
-            prev,
-            effectivePublish === 'published' ? 'publish' : exists ? 'update' : 'create',
-            'event',
-            `${exists ? 'Updated' : 'Created'} event "${record.title}" (${effectivePublish})`,
-            record.id
-          ),
-        };
-      });
-      notify('Event saved', `"${record.title}" saved as ${effectivePublish.replace(/_/g, ' ')}.`);
+      void (async () => {
+        const res = await apiRequest<{ record: EventRecord }>(
+          `/api/admin/content/events/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save event.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.events.some((e) => e.id === record.id);
+          return {
+            ...prev,
+            events: exists ? prev.events.map((e) => (e.id === record.id ? record : e)) : [record, ...prev.events],
+          };
+        });
+        notify('Event saved', `"${record.title}" saved as ${record.publishStatus.replace(/_/g, ' ')}.`);
+      })();
       return true;
     },
-    [appendAudit, can, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteEvent = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete events')) return false;
-      setDb((prev) => {
-        const target = prev.events.find((e) => e.id === id);
-        return {
-          ...prev,
-          events: prev.events.filter((e) => e.id !== id),
-          auditLogs: appendAudit(prev, 'delete', 'event', `Deleted event "${target?.title ?? id}"`, id),
-        };
-      });
-      notify('Event deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, events: prev.events.filter((e) => e.id !== id) }));
+        notify('Event deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertGalleryItem = useCallback(
@@ -705,43 +702,47 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid media URL', 'Please provide a valid https://, root-relative, or image data URL.', 'error');
         return false;
       }
-      const effectiveStatus =
-        item.status === 'published' && !can('publish_content') ? 'in_review' : item.status;
-      const record = { ...item, status: effectiveStatus };
-      setDb((prev) => {
-        const exists = prev.galleryItems.some((g) => g.id === record.id);
-        return {
-          ...prev,
-          galleryItems: exists
-            ? prev.galleryItems.map((g) => (g.id === record.id ? record : g))
-            : [record, ...prev.galleryItems],
-          auditLogs: appendAudit(
-            prev,
-            effectiveStatus === 'published' ? 'publish' : exists ? 'update' : 'create',
-            'gallery_item',
-            `${exists ? 'Updated' : 'Added'} gallery item "${record.title}" (${effectiveStatus})`,
-            record.id
-          ),
-        };
-      });
-      notify('Gallery updated', `"${record.title}" saved as ${effectiveStatus.replace(/_/g, ' ')}.`);
+      void (async () => {
+        const res = await apiRequest<{ record: GalleryItem }>(
+          `/api/admin/content/gallery/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save gallery item.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.galleryItems.some((g) => g.id === record.id);
+          return {
+            ...prev,
+            galleryItems: exists
+              ? prev.galleryItems.map((g) => (g.id === record.id ? record : g))
+              : [record, ...prev.galleryItems],
+          };
+        });
+        notify('Gallery updated', `"${record.title}" saved as ${record.status.replace(/_/g, ' ')}.`);
+      })();
       return true;
     },
-    [appendAudit, can, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteGalleryItem = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete gallery items')) return false;
-      setDb((prev) => ({
-        ...prev,
-        galleryItems: prev.galleryItems.filter((g) => g.id !== id),
-        auditLogs: appendAudit(prev, 'delete', 'gallery_item', `Removed gallery item ${id}`, id),
-      }));
-      notify('Gallery item removed', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/gallery/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, galleryItems: prev.galleryItems.filter((g) => g.id !== id) }));
+        notify('Gallery item removed', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const upsertTeamMember = useCallback(
@@ -751,43 +752,120 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid photo URL', 'Profile photo URL must use https://, a root-relative path, or a raster image data URL.', 'error');
         return false;
       }
-      const effectiveStatus =
-        item.status === 'published' && !can('publish_content') ? 'in_review' : item.status;
-      const record = { ...item, status: effectiveStatus, updatedAt: new Date().toISOString() };
-      setDb((prev) => {
-        const exists = prev.teamMembers.some((t) => t.id === record.id);
-        return {
-          ...prev,
-          teamMembers: exists
-            ? prev.teamMembers.map((t) => (t.id === record.id ? record : t))
-            : [...prev.teamMembers, record],
-          auditLogs: appendAudit(
-            prev,
-            exists ? 'update' : 'create',
-            'team_member',
-            `${exists ? 'Updated' : 'Added'} team profile "${record.name}"`,
-            record.id
-          ),
-        };
-      });
-      notify('Team profile saved', `"${record.name}" updated.`);
+      void (async () => {
+        const res = await apiRequest<{ record: TeamMember }>(
+          `/api/admin/content/team/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save team profile.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.teamMembers.some((t) => t.id === record.id);
+          return {
+            ...prev,
+            teamMembers: exists
+              ? prev.teamMembers.map((t) => (t.id === record.id ? record : t))
+              : [...prev.teamMembers, record],
+          };
+        });
+        notify('Team profile saved', `"${record.name}" updated.`);
+      })();
       return true;
     },
-    [appendAudit, can, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteTeamMember = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete team profiles')) return false;
-      setDb((prev) => ({
-        ...prev,
-        teamMembers: prev.teamMembers.filter((t) => t.id !== id),
-        auditLogs: appendAudit(prev, 'delete', 'team_member', `Deleted team profile ${id}`, id),
-      }));
-      notify('Team profile deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/team/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, teamMembers: prev.teamMembers.filter((t) => t.id !== id) }));
+        notify('Team profile deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
+  );
+
+  const upsertWorkArea = useCallback(
+    (item: WorkAreaInfo) => {
+      if (!guardPermission('manage_content', 'manage focus areas')) return false;
+      void (async () => {
+        const res = await apiRequest<{ record: WorkAreaInfo }>(
+          `/api/admin/content/work-areas/${encodeURIComponent(item.slug)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save focus area.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.workAreas.some((w) => w.slug === record.slug);
+          return {
+            ...prev,
+            workAreas: exists
+              ? prev.workAreas.map((w) => (w.slug === record.slug ? record : w))
+              : [...prev.workAreas, record],
+          };
+        });
+        notify('Focus area saved', `"${record.title}" updated.`);
+      })();
+      return true;
+    },
+    [guardPermission, notify]
+  );
+
+  const upsertFaq = useCallback(
+    (item: FaqItem) => {
+      if (!guardPermission('manage_content', 'manage FAQs')) return false;
+      void (async () => {
+        const res = await apiRequest<{ record: FaqItem }>(
+          `/api/admin/content/faqs/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save FAQ.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.faqs.some((f) => f.id === record.id);
+          return {
+            ...prev,
+            faqs: exists ? prev.faqs.map((f) => (f.id === record.id ? record : f)) : [...prev.faqs, record],
+          };
+        });
+        notify('FAQ saved');
+      })();
+      return true;
+    },
+    [guardPermission, notify]
+  );
+
+  const deleteFaq = useCallback(
+    (id: string) => {
+      if (!guardPermission('delete_content', 'delete FAQs')) return false;
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/faqs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, faqs: prev.faqs.filter((f) => f.id !== id) }));
+        notify('FAQ deleted', undefined, 'info');
+      })();
+      return true;
+    },
+    [guardPermission, notify]
   );
 
   const addMediaAsset = useCallback(
@@ -797,21 +875,22 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid media URL', 'Media asset URL must use https://, a root-relative path, or an allowed image/PDF data URL.', 'error');
         return false;
       }
-      setDb((prev) => ({
-        ...prev,
-        mediaAssets: [asset, ...prev.mediaAssets],
-        auditLogs: appendAudit(
-          prev,
-          'create',
-          'media_asset',
-          `Uploaded media asset "${asset.fileName}"`,
-          asset.id
-        ),
-      }));
-      notify('Media uploaded', `"${asset.title}" added to the library.`);
+      void (async () => {
+        const res = await apiRequest<{ record: MediaAsset }>(
+          `/api/admin/content/media/${encodeURIComponent(asset.id)}`,
+          { method: 'PUT', body: asset }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Upload failed', res.error ?? 'Could not store media file.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => ({ ...prev, mediaAssets: [record, ...prev.mediaAssets] }));
+        notify('Media uploaded', `"${record.title}" saved to the server library.`);
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const updateMediaAsset = useCallback(
@@ -821,59 +900,65 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         notify('Invalid media URL', 'Media asset URL must use https://, a root-relative path, or an allowed image/PDF data URL.', 'error');
         return false;
       }
-      setDb((prev) => ({
-        ...prev,
-        mediaAssets: prev.mediaAssets.map((m) => (m.id === asset.id ? asset : m)),
-        auditLogs: appendAudit(prev, 'update', 'media_asset', `Updated metadata for "${asset.fileName}"`, asset.id),
-      }));
-      notify('Media updated', `"${asset.title}" metadata saved.`);
+      void (async () => {
+        const res = await apiRequest<{ record: MediaAsset }>(
+          `/api/admin/content/media/${encodeURIComponent(asset.id)}`,
+          { method: 'PUT', body: asset }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Update failed', res.error ?? 'Could not update media asset.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => ({
+          ...prev,
+          mediaAssets: prev.mediaAssets.map((m) => (m.id === record.id ? record : m)),
+        }));
+        notify('Media updated', `"${record.title}" metadata saved.`);
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteMediaAsset = useCallback(
     (id: string) => {
       if (!guardPermission('delete_content', 'delete media')) return false;
-      setDb((prev) => {
-        const target = prev.mediaAssets.find((m) => m.id === id);
-        return {
-          ...prev,
-          mediaAssets: prev.mediaAssets.filter((m) => m.id !== id),
-          auditLogs: appendAudit(
-            prev,
-            'delete',
-            'media_asset',
-            `Deleted media asset "${target?.fileName ?? id}"`,
-            id
-          ),
-        };
-      });
-      notify('Media deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/media/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, mediaAssets: prev.mediaAssets.filter((m) => m.id !== id) }));
+        notify('Media deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const updateContactMessage = useCallback(
     (id: string, patch: Partial<ContactMessage>) => {
       if (!guardPermission('manage_inquiries', 'update contact messages')) return false;
-      setDb((prev) => ({
-        ...prev,
-        contactMessages: prev.contactMessages.map((m) =>
-          m.id === id
-            ? {
-                ...m,
-                ...(typeof patch.read === 'boolean' ? { read: patch.read } : {}),
-                ...(typeof patch.archived === 'boolean' ? { archived: patch.archived } : {}),
-              }
-            : m
-        ),
-        auditLogs: appendAudit(prev, 'update', 'contact_message', `Updated message ${id}`, id),
-      }));
+      void (async () => {
+        const res = await apiRequest<{ record: ContactMessage }>(
+          `/api/admin/content/messages/${encodeURIComponent(id)}`,
+          { method: 'PATCH', body: patch }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Update failed', res.error, 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => ({
+          ...prev,
+          contactMessages: prev.contactMessages.map((m) => (m.id === record.id ? record : m)),
+        }));
+      })();
       return true;
     },
-    [appendAudit, guardPermission]
+    [guardPermission, notify]
   );
 
   const deleteContactMessage = useCallback(
@@ -884,47 +969,42 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       ) {
         return false;
       }
-      setDb((prev) => ({
-        ...prev,
-        contactMessages: prev.contactMessages.filter((m) => m.id !== id),
-        auditLogs: appendAudit(prev, 'delete', 'contact_message', `Deleted message ${id}`, id),
-      }));
-      notify('Message deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/messages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, contactMessages: prev.contactMessages.filter((m) => m.id !== id) }));
+        notify('Message deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const updateInquiry = useCallback(
     (id: string, patch: Partial<PartnershipInquiry>) => {
       if (!guardPermission('manage_inquiries', 'manage partnership inquiries')) return false;
-      const allowedStatuses: Array<PartnershipInquiry['status']> = [
-        'new',
-        'in_review',
-        'responded',
-        'archived',
-      ];
-      setDb((prev) => ({
-        ...prev,
-        partnershipInquiries: prev.partnershipInquiries.map((i) =>
-          i.id === id
-            ? {
-                ...i,
-                ...(patch.status && allowedStatuses.includes(patch.status)
-                  ? { status: patch.status }
-                  : {}),
-                ...(typeof patch.internalNotes === 'string'
-                  ? { internalNotes: patch.internalNotes.slice(0, 5000) }
-                  : {}),
-              }
-            : i
-        ),
-        auditLogs: appendAudit(prev, 'update', 'partnership_inquiry', `Updated inquiry ${id}`, id),
-      }));
-      notify('Inquiry updated');
+      void (async () => {
+        const res = await apiRequest<{ record: PartnershipInquiry }>(
+          `/api/admin/content/inquiries/${encodeURIComponent(id)}`,
+          { method: 'PATCH', body: patch }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Update failed', res.error, 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => ({
+          ...prev,
+          partnershipInquiries: prev.partnershipInquiries.map((i) => (i.id === record.id ? record : i)),
+        }));
+        notify('Inquiry updated');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const deleteInquiry = useCallback(
@@ -935,15 +1015,21 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       ) {
         return false;
       }
-      setDb((prev) => ({
-        ...prev,
-        partnershipInquiries: prev.partnershipInquiries.filter((i) => i.id !== id),
-        auditLogs: appendAudit(prev, 'delete', 'partnership_inquiry', `Deleted inquiry ${id}`, id),
-      }));
-      notify('Inquiry deleted', undefined, 'info');
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/inquiries/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({
+          ...prev,
+          partnershipInquiries: prev.partnershipInquiries.filter((i) => i.id !== id),
+        }));
+        notify('Inquiry deleted', undefined, 'info');
+      })();
       return true;
     },
-    [appendAudit, guardPermission, notify]
+    [guardPermission, notify]
   );
 
   const createStaffUser = useCallback(
@@ -966,9 +1052,10 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       });
       if (!res.ok) return { ok: false, error: res.error };
       notify('User added', `${input.fullName} added via server user management.`);
+      void refreshContent();
       return { ok: true };
     },
-    [notify]
+    [notify, refreshContent]
   );
 
   const updateUserRole = useCallback(
@@ -991,10 +1078,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         notify('Permissions updated');
+        void refreshContent();
       })();
       return true;
     },
-    [notify]
+    [notify, refreshContent]
   );
 
   const updateSiteSettings = useCallback(
@@ -1062,10 +1150,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       }
       const res = await apiRequest<{ siteSettings: SiteSettings; message: string }>(
         '/api/admin/settings/logo',
-        {
-          method: 'POST',
-          body: { dataUrl },
-        }
+        { method: 'POST', body: { dataUrl } }
       );
       if (!res.ok || !res.data?.siteSettings) {
         const msg = res.error ?? 'Failed to upload institutional logo.';
@@ -1074,11 +1159,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       }
       applyServerSiteSettings(res.data.siteSettings);
       notify('Logo saved', res.data.message);
-      return {
-        ok: true,
-        siteSettings: res.data.siteSettings,
-        message: res.data.message,
-      };
+      return { ok: true, siteSettings: res.data.siteSettings, message: res.data.message };
     },
     [applyServerSiteSettings, guardPermission, notify]
   );
@@ -1098,27 +1179,52 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     }
     applyServerSiteSettings(res.data.siteSettings);
     notify('Logo removed', res.data.message, 'info');
-    return {
-      ok: true,
-      siteSettings: res.data.siteSettings,
-      message: res.data.message,
-    };
+    return { ok: true, siteSettings: res.data.siteSettings, message: res.data.message };
   }, [applyServerSiteSettings, guardPermission, notify]);
 
+  const createDatabaseBackup = useCallback(async () => {
+    if (!guardPermission('manage_settings', 'create database backups')) {
+      return { ok: false, error: 'Only Super Administrators can create database backups.' };
+    }
+    const res = await apiRequest<{ backup: { fileName: string; sizeBytes: number } }>(
+      '/api/admin/backups',
+      { method: 'POST' }
+    );
+    if (!res.ok || !res.data?.backup) {
+      const msg = res.error ?? 'Backup failed.';
+      notify('Backup failed', msg, 'error');
+      return { ok: false, error: msg };
+    }
+    notify('Backup created', `${res.data.backup.fileName} saved securely on the server.`);
+    return {
+      ok: true,
+      fileName: res.data.backup.fileName,
+      sizeBytes: res.data.backup.sizeBytes,
+    };
+  }, [guardPermission, notify]);
+
   const resetDemoContent = useCallback(() => {
-    if (!guardPermission('manage_settings', 'reset content')) return;
-    setDb((prev) => ({
-      ...INITIAL_DATABASE,
-      profiles: prev.profiles,
-      siteSettings: prev.siteSettings,
-      auditLogs: appendAudit(prev, 'update', 'database', 'Reset content collections to institutional baseline'),
-    }));
-    notify('Baseline restored', 'Staff accounts and institutional site settings were preserved.', 'info');
-  }, [appendAudit, guardPermission, notify]);
+    if (!guardPermission('manage_settings', 'restore baseline content')) return;
+    void (async () => {
+      const res = await apiRequest<{ ok: boolean; data?: Partial<PlatformDatabase> }>(
+        '/api/admin/content/restore-baseline',
+        { method: 'POST' }
+      );
+      if (!res.ok) {
+        notify('Restore failed', res.error, 'error');
+        return;
+      }
+      await refreshContent();
+      notify('Baseline checked', 'Missing baseline records were restored in the database without overwriting your edits.', 'info');
+    })();
+  }, [guardPermission, notify, refreshContent]);
 
   const value: PlatformContextValue = useMemo(
     () => ({
       db,
+      loadingContent,
+      contentError,
+      refreshContent,
       currentUser,
       needsAdminSetup,
       toasts,
@@ -1146,6 +1252,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       deleteGalleryItem,
       upsertTeamMember,
       deleteTeamMember,
+      upsertWorkArea,
+      upsertFaq,
+      deleteFaq,
       addMediaAsset,
       updateMediaAsset,
       deleteMediaAsset,
@@ -1159,10 +1268,14 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       updateSiteSettings,
       uploadSiteLogo,
       removeSiteLogo,
+      createDatabaseBackup,
       resetDemoContent,
     }),
     [
       db,
+      loadingContent,
+      contentError,
+      refreshContent,
       currentUser,
       needsAdminSetup,
       toasts,
@@ -1190,6 +1303,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       deleteGalleryItem,
       upsertTeamMember,
       deleteTeamMember,
+      upsertWorkArea,
+      upsertFaq,
+      deleteFaq,
       addMediaAsset,
       updateMediaAsset,
       deleteMediaAsset,
@@ -1203,6 +1319,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       updateSiteSettings,
       uploadSiteLogo,
       removeSiteLogo,
+      createDatabaseBackup,
       resetDemoContent,
     ]
   );

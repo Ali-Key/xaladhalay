@@ -279,11 +279,51 @@ export interface WorkAreaInfo {
   overview: string;
   mandatePoints: string[];
   relatedResearchCategory: string;
+  iconName?: string;
+  displayOrder?: number;
+  status?: PublishStatus;
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
+  sortOrder: number;
+  status: PublishStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NavigationItem {
+  id: string;
+  menuLocation: 'header' | 'footer_institution' | 'footer_research';
+  parentId: string | null;
+  label: string;
+  toPath: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  title: string;
+  body: string;
+  type: 'info' | 'submission' | 'system' | 'security';
+  entityType: string;
+  entityId?: string | null;
+  isRead: boolean;
+  createdAt: string;
 }
 
 export interface PlatformDatabase {
   profiles: Profile[];
   pages: PageRecord[];
+  workAreas: WorkAreaInfo[];
+  faqs: FaqItem[];
+  navigation: NavigationItem[];
   researchCategories: ResearchCategory[];
   researchProjects: ResearchProject[];
   publicationCategories: PublicationCategory[];
@@ -296,6 +336,7 @@ export interface PlatformDatabase {
   mediaAssets: MediaAsset[];
   contactMessages: ContactMessage[];
   partnershipInquiries: PartnershipInquiry[];
+  notifications: NotificationRecord[];
   siteSettings: SiteSettings;
   auditLogs: AuditLog[];
 }

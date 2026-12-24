@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
-import { WORK_AREAS } from '../../data/initialDatabase';
 import { formatDateShort } from '../../utils/security';
 import { PageHero } from './AboutPages';
 import { EmptyState } from '../../components/ui/InstitutionalUI';
@@ -113,7 +112,7 @@ export function GlobalSearchPage() {
       });
     }
 
-    for (const area of WORK_AREAS) {
+    for (const area of db.workAreas) {
       items.push({
         id: `area-${area.slug}`,
         scope: 'focus-areas',
@@ -286,31 +285,8 @@ export function GlobalSearchPage() {
 }
 
 export function FaqPage() {
-  const { db } = usePlatform();
-  const s = db.siteSettings;
-
-  const faqs = [
-    {
-      q: 'What is Xaladhalay Institute of Peace Studies and Reconciliation?',
-      a: `Based in ${s.location}, the institute is an educational research centre advancing peacebuilding, conflict resolution, inclusive dialogue, and reconciliation. Its name draws from the Somali xala-dhalay peace and reconciliation principle.`,
-    },
-    {
-      q: 'How can I access published research papers and policy briefs?',
-      a: 'All approved and published records are freely browsable in the Research Directory and Publications Library. When a full PDF file has been uploaded by the Editorial Desk, it can be downloaded directly from the publication record page.',
-    },
-    {
-      q: 'How do organizations propose a partnership or collaboration?',
-      a: 'Universities, policy bodies, and civil society organizations can submit a formal inquiry through the Contact page by selecting the Partnership Inquiry tab. Submissions are routed directly to the institute administration queue.',
-    },
-    {
-      q: 'How are staff profiles and institutional records reviewed before publishing?',
-      a: 'Draft content created by contributors enters an editorial review workflow. Only Editors and Super Administrators can approve and publish research findings, announcements, events, and team profiles to the public website.',
-    },
-    {
-      q: 'Where can I find official contact details and updates?',
-      a: `You can reach the institute via email at ${s.email}, by telephone on ${s.phone}, through the online contact form, or via the official Facebook page linked in the footer.`,
-    },
-  ];
+  const { db, loadingContent } = usePlatform();
+  const faqs = db.faqs.filter((item) => item.status === 'published');
 
   return (
     <div className="flex flex-col">
@@ -322,23 +298,34 @@ export function FaqPage() {
 
       <section className="py-12 lg:py-16 px-4 sm:px-6 bg-bg-page">
         <div className="max-w-3xl mx-auto flex flex-col gap-3">
-          {faqs.map((item) => (
-            <details
-              key={item.q}
-              className="group bg-surface border border-border-hairline rounded-md open:border-brand-green transition-colors"
-            >
-              <summary className="list-none px-6 py-4 flex items-center justify-between gap-4 cursor-pointer text-sm sm:text-base font-semibold text-ink">
-                <span>{item.q}</span>
-                <ChevronDown
-                  className="w-4 h-4 text-ink-subtle shrink-0 transition-transform group-open:rotate-180"
-                  aria-hidden="true"
-                />
-              </summary>
-              <div className="px-6 pb-5 pt-1 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-border-hairline/70">
-                {item.a}
-              </div>
-            </details>
-          ))}
+          {loadingContent && faqs.length === 0 ? (
+            <div className="bg-surface border border-border-hairline rounded-md p-6 text-sm text-ink-muted">
+              Loading frequently asked questions…
+            </div>
+          ) : faqs.length === 0 ? (
+            <EmptyState
+              title="No published FAQs yet"
+              description="Questions and institutional guidance will appear here once published."
+            />
+          ) : (
+            faqs.map((item) => (
+              <details
+                key={item.id}
+                className="group bg-surface border border-border-hairline rounded-md open:border-brand-green transition-colors"
+              >
+                <summary className="list-none px-6 py-4 flex items-center justify-between gap-4 cursor-pointer text-sm sm:text-base font-semibold text-ink">
+                  <span>{item.question}</span>
+                  <ChevronDown
+                    className="w-4 h-4 text-ink-subtle shrink-0 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="px-6 pb-5 pt-1 text-sm sm:text-base text-ink-muted leading-relaxed border-t border-border-hairline/70">
+                  {item.answer}
+                </div>
+              </details>
+            ))
+          )}
 
           <div className="mt-6 bg-surface border border-border-hairline rounded-md p-6 flex flex-wrap items-center justify-between gap-4">
             <div>

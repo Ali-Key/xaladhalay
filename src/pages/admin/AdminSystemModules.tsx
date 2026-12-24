@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Upload, Trash2, FileText, UserPlus, RotateCcw, Pencil, RefreshCw, X } from 'lucide-react';
+import { Upload, Trash2, FileText, UserPlus, RotateCcw, Pencil, RefreshCw, X, Database } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import type { MediaAsset, SiteSettings, UserRole } from '../../types/platform';
 import {
@@ -332,6 +332,7 @@ export function AdminSettingsModule() {
     updateSiteSettings,
     uploadSiteLogo,
     removeSiteLogo,
+    createDatabaseBackup,
     resetDemoContent,
   } = usePlatform();
 
@@ -343,6 +344,8 @@ export function AdminSettingsModule() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [stagedLogo, setStagedLogo] = useState<{ dataUrl: string; name: string; size: number } | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<{ tone: 'success' | 'danger'; message: string } | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [brandingError, setBrandingError] = useState<string | null>(null);
   const [brandingSuccess, setBrandingSuccess] = useState<string | null>(null);
@@ -665,6 +668,43 @@ export function AdminSettingsModule() {
         </button>
       </div>
     </form>
+
+      <section className="bg-surface border border-border-hairline rounded-lg p-6 flex flex-col gap-4 text-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Database Backup</h2>
+            <p className="text-ink-subtle mt-0.5">
+              Create an online snapshot of the centralized database (verified via SQLite integrity check).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={backupBusy}
+            onClick={async () => {
+              setBackupStatus(null);
+              setBackupBusy(true);
+              try {
+                const res = await createDatabaseBackup();
+                if (!res.ok) {
+                  setBackupStatus({ tone: 'danger', message: res.error ?? 'Backup failed.' });
+                } else {
+                  setBackupStatus({
+                    tone: 'success',
+                    message: `Snapshot saved: ${res.fileName} (${formatBytes(res.sizeBytes ?? 0)})`,
+                  });
+                }
+              } finally {
+                setBackupBusy(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-border-control bg-surface font-semibold text-ink hover:bg-surface-muted disabled:bg-surface-disabled disabled:text-ink-disabled cursor-pointer shrink-0"
+          >
+            <Database className="w-3.5 h-3.5" aria-hidden="true" />
+            {backupBusy ? 'Creating Backup…' : 'Create Database Backup'}
+          </button>
+        </div>
+        {backupStatus && <AlertBanner tone={backupStatus.tone}>{backupStatus.message}</AlertBanner>}
+      </section>
     </div>
     {confirmRemoveLogo && (
       <ConfirmDialog

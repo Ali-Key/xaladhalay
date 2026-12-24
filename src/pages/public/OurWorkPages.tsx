@@ -1,15 +1,21 @@
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
-import { WORK_AREAS } from '../../data/initialDatabase';
 import { usePlatform } from '../../context/PlatformContext';
 import { PageHero } from './AboutPages';
 
 export function OurWorkPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const { db } = usePlatform();
+  const { db, loadingContent } = usePlatform();
 
   if (slug) {
-    const area = WORK_AREAS.find((w) => w.slug === slug);
+    if (loadingContent && db.workAreas.length === 0) {
+      return (
+        <div className="py-20 px-6 text-center max-w-2xl mx-auto text-sm text-ink-muted">
+          Loading focus area…
+        </div>
+      );
+    }
+    const area = db.workAreas.find((w) => w.slug === slug);
     if (!area) {
       return (
         <div className="py-20 px-6 text-center max-w-2xl mx-auto">
@@ -90,7 +96,7 @@ export function OurWorkPage() {
                 <h3 className="font-headline text-lg font-semibold text-ink mb-2">
                   All Focus Areas
                 </h3>
-                {WORK_AREAS.map((w) => (
+                {db.workAreas.map((w) => (
                   <Link
                     key={w.slug}
                     to={`/our-work/${w.slug}`}
@@ -123,23 +129,31 @@ export function OurWorkPage() {
       />
       <section className="py-14 px-4 sm:px-6 bg-bg-page">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {WORK_AREAS.map((area) => (
-            <Link
-              key={area.slug}
-              to={`/our-work/${area.slug}`}
-              className="group bg-surface border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-green transition-colors"
-            >
-              <div className="flex flex-col gap-2.5">
-                <h2 className="font-headline text-2xl font-semibold text-ink group-hover:text-brand-green transition-colors">
-                  {area.title}
-                </h2>
-                <p className="text-sm text-ink-muted leading-relaxed">{area.tagline}</p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green">
-                Learn more
-              </span>
-            </Link>
-          ))}
+          {loadingContent && db.workAreas.length === 0
+            ? Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-36 bg-surface border border-border-hairline rounded-md p-6 animate-pulse"
+                  aria-hidden="true"
+                />
+              ))
+            : db.workAreas.map((area) => (
+                <Link
+                  key={area.slug}
+                  to={`/our-work/${area.slug}`}
+                  className="group bg-surface border border-border-hairline rounded-md p-6 flex flex-col justify-between gap-4 hover:border-brand-green transition-colors"
+                >
+                  <div className="flex flex-col gap-2.5">
+                    <h2 className="font-headline text-2xl font-semibold text-ink group-hover:text-brand-green transition-colors">
+                      {area.title}
+                    </h2>
+                    <p className="text-sm text-ink-muted leading-relaxed">{area.tagline}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green">
+                    Learn more
+                  </span>
+                </Link>
+              ))}
         </div>
       </section>
     </div>

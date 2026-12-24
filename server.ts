@@ -49,10 +49,13 @@ import {
   type AccountStatus,
   type RoleSlug,
 } from './server/security.ts';
+import { initCmsSchema } from './server/cmsSchema.ts';
+import { registerAdminCmsRoutes, registerPublicCmsRoutes } from './server/cmsRoutes.ts';
 
 dotenv.config();
 
 initDatabase();
+initCmsSchema();
 
 /**
  * If server-side bootstrap environment variables are configured, ensure the
@@ -67,16 +70,13 @@ function ensureEnvBootstrapAdmin(): void {
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as
     | { id: string }
     | undefined;
-  const { hash, salt } = hashPassword(password);
-  const now = new Date().toISOString();
-
   if (existing) {
-    db.prepare(
-      `UPDATE users SET password_hash = ?, password_salt = ?, role_slug = 'super_admin', status = 'active', updated_at = ? WHERE id = ?`
-    ).run(hash, salt, now, existing.id);
+    // Never overwrite an already-initialized account's password, role, or status on server restart.
     return;
   }
 
+  const { hash, salt } = hashPassword(password);
+  const now = new Date().toISOString();
   const id = generateId('usr');
   const username = ensureUniqueUsername(sanitizeUsernameBase(email.split('@')[0] || 'admin'));
   db.exec('BEGIN');
@@ -335,7 +335,11 @@ function requireAdminTier(req: AuthenticatedRequest, res: Response, next: NextFu
 }
 
 function requirePermission(permission: string) {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+  return (
+    req: Request & { authUser?: { role: string; roleName: string; permissions: string[] } },
+    res: Response,
+    next: NextFunction
+  ): void => {
     const user = req.authUser;
     if (!user) {
       res.status(401).json({ error: 'Authentication required.' });
@@ -450,7 +454,7 @@ async function createApp() {
   // Safe uploaded profile photo route (path-confined, extension-validated)
   app.get('/api/uploads/:filename', (req, res) => {
     const filename = String(req.params.filename ?? '');
-    if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(filename)) {
+    if (!/^[a-f0-9-]{36}\.(jpg|png|webp|pdf)$/.test(filename)) {
       res.status(404).end();
       return;
     }
@@ -461,19 +465,32 @@ async function createApp() {
     }
     const ext = filename.split('.').pop();
     const mime =
-      ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+      ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'pdf'
+        ? 'application/pdf'
+        : 'image/jpeg';
     res.setHeader('Content-Type', mime);
+    if (ext === 'pdf') {
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.sendFile(resolved);
   });
 
-  // Image upload endpoints need a larger JSON cap (base64 overhead for 2 MB images)
+  // Image & PDF upload endpoints need larger JSON caps (base64 overhead)
   const avatarJson = express.json({ limit: '3.5mb' });
+  const mediaJson = express.json({ limit: '7.5mb' });
   app.use('/api/profile/avatar', avatarJson);
   app.use('/api/admin/users/:id/avatar', avatarJson);
   app.use('/api/admin/settings/logo', avatarJson);
+  app.use('/api/admin/content/media', mediaJson);
+  app.use('/api/admin/content/publications', mediaJson);
+  app.use('/api/admin/content/gallery', mediaJson);
 
   // Default tight JSON cap for all other API endpoints
   app.use('/api', express.json({ limit: '256kb' }));
@@ -487,7 +504,71 @@ async function createApp() {
     next();
   });
 
-  /* ==================== PUBLIC BRANDING / SITE SETTINGS ==================== */
+  /* ==================== HEALTH & PUBLIC BRANDING / SITE SETTINGS ==================== */
+
+  app.get('/api/health', async (req, res) => {
+    try {
+      db.prepare('SELECT 1 AS ok').get();
+      const rawUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+      const rawKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+      let supabaseUrlValid = false;
+      let supabaseOrigin = '';
+      if (rawUrl) {
+        try {
+          const parsed = new URL(rawUrl);
+          const isLocalHttp =
+            parsed.protocol === 'http:' &&
+            (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+          if (parsed.protocol === 'https:' || isLocalHttp) {
+            supabaseUrlValid = true;
+            supabaseOrigin = parsed.origin;
+          }
+        } catch {
+          supabaseUrlValid = false;
+        }
+      }
+      const supabaseConfigured = Boolean(supabaseUrlValid && rawKey.length >= 20);
+      let supabaseStatus: { reachable: boolean; status?: number; reason?: string } | undefined;
+
+      if (req.query.verify === 'supabase' && supabaseConfigured) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const pingHeaders: Record<string, string> = {
+            apikey: rawKey,
+            Accept: 'application/json',
+          };
+          if (rawKey.startsWith('eyJ')) {
+            pingHeaders.Authorization = `Bearer ${rawKey}`;
+          }
+          const ping = await fetch(`${supabaseOrigin}/rest/v1/site_settings?select=id&limit=1`, {
+            headers: pingHeaders,
+            signal: controller.signal,
+          });
+          supabaseStatus = {
+            reachable: ping.ok,
+            status: ping.status,
+            ...(ping.ok ? {} : { reason: ping.status === 404 ? 'schema_missing' : 'http_error' }),
+          };
+        } catch {
+          supabaseStatus = { reachable: false, reason: 'network_error' };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        database: 'sqlite',
+        supabaseConfigured,
+        supabaseUrlValid,
+        ...(supabaseStatus ? { supabaseStatus } : {}),
+      });
+    } catch {
+      res.status(503).json({ ok: false, error: 'Database check failed.' });
+    }
+  });
 
   app.get('/api/settings', (req, res) => {
     const row = getSiteSettingsRow();
@@ -649,13 +730,8 @@ async function createApp() {
     }
 
     if (found.locked_until && new Date(found.locked_until).getTime() > Date.now()) {
-      const waitMins = Math.max(
-        1,
-        Math.ceil((new Date(found.locked_until).getTime() - Date.now()) / 60000)
-      );
-      res.status(429).json({
-        error: `Account temporarily locked after repeated failed attempts. Try again in ${waitMins} minute(s).`,
-      });
+      equalizeLoginTiming(password);
+      res.status(401).json({ error: 'Invalid email address or password.' });
       return;
     }
 
@@ -688,10 +764,7 @@ async function createApp() {
 
     if (found.status !== 'active') {
       res.status(403).json({
-        error:
-          found.status === 'suspended'
-            ? 'This account has been suspended. Please contact the institute administrator.'
-            : 'This account has been deactivated.',
+        error: 'This account is currently unable to sign in. Please contact the institute administrator.',
       });
       return;
     }
@@ -832,14 +905,21 @@ async function createApp() {
     const tokenHash = hashToken(parsed.data.token);
     const found = db
       .prepare(
-        `SELECT u.id, u.role_slug, u.reset_token_expires_at, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.reset_token_hash = ?`
+        `SELECT u.id, u.role_slug, u.status, u.reset_token_expires_at, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.reset_token_hash = ?`
       )
       .get(tokenHash) as
-      | { id: string; role_slug: string; reset_token_expires_at: string | null; full_name: string }
+      | {
+          id: string;
+          role_slug: string;
+          status: string;
+          reset_token_expires_at: string | null;
+          full_name: string;
+        }
       | undefined;
 
     if (
       !found ||
+      found.status !== 'active' ||
       !found.reset_token_expires_at ||
       new Date(found.reset_token_expires_at).getTime() <= Date.now()
     ) {
@@ -851,12 +931,19 @@ async function createApp() {
     const now = new Date().toISOString();
     db.exec('BEGIN');
     try {
-      db.prepare(`
-        UPDATE users
-        SET password_hash = ?, password_salt = ?, reset_token_hash = NULL, reset_token_expires_at = NULL,
-            failed_login_attempts = 0, locked_until = NULL, updated_at = ?
-        WHERE id = ?
-      `).run(hash, salt, now, found.id);
+      const upd = db
+        .prepare(`
+          UPDATE users
+          SET password_hash = ?, password_salt = ?, reset_token_hash = NULL, reset_token_expires_at = NULL,
+              failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+          WHERE id = ? AND reset_token_hash = ? AND status = 'active'
+        `)
+        .run(hash, salt, now, found.id, tokenHash);
+      if (upd.changes !== 1) {
+        db.exec('ROLLBACK');
+        res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+        return;
+      }
       // Revoke all existing sessions after password reset
       db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(
         now,
@@ -896,7 +983,7 @@ async function createApp() {
     const tokenHash = hashToken(parsed.data.token);
     const found = db
       .prepare(`
-        SELECT u.id, u.pending_email, u.email_verify_expires_at, u.role_slug, p.full_name
+        SELECT u.id, u.pending_email, u.status, u.email_verify_expires_at, u.role_slug, p.full_name
         FROM users u JOIN profiles p ON p.user_id = u.id
         WHERE u.email_verify_token_hash = ?
       `)
@@ -904,6 +991,7 @@ async function createApp() {
       | {
           id: string;
           pending_email: string | null;
+          status: string;
           email_verify_expires_at: string | null;
           role_slug: string;
           full_name: string;
@@ -912,6 +1000,7 @@ async function createApp() {
 
     if (
       !found ||
+      found.status !== 'active' ||
       !found.email_verify_expires_at ||
       new Date(found.email_verify_expires_at).getTime() <= Date.now()
     ) {
@@ -920,38 +1009,61 @@ async function createApp() {
     }
 
     const now = new Date().toISOString();
-    if (found.pending_email) {
-      const taken = db
-        .prepare('SELECT id FROM users WHERE email = ? AND id != ?')
-        .get(found.pending_email, found.id);
-      if (taken) {
-        res.status(409).json({ error: 'That email address is already registered to another account.' });
-        return;
+    db.exec('BEGIN');
+    try {
+      if (found.pending_email) {
+        const taken = db
+          .prepare('SELECT id FROM users WHERE email = ? AND id != ?')
+          .get(found.pending_email, found.id);
+        if (taken) {
+          db.exec('ROLLBACK');
+          res.status(409).json({ error: 'That email address is already registered to another account.' });
+          return;
+        }
+        const upd = db
+          .prepare(`
+            UPDATE users
+            SET email = ?, pending_email = NULL, email_verified = 1,
+                email_verify_token_hash = NULL, email_verify_expires_at = NULL, updated_at = ?
+            WHERE id = ? AND email_verify_token_hash = ? AND status = 'active'
+          `)
+          .run(found.pending_email, now, found.id, tokenHash);
+        if (upd.changes !== 1) {
+          db.exec('ROLLBACK');
+          res.status(400).json({ error: 'Verification link is invalid or has expired.' });
+          return;
+        }
+      } else {
+        const upd = db
+          .prepare(`
+            UPDATE users
+            SET email_verified = 1, email_verify_token_hash = NULL, email_verify_expires_at = NULL, updated_at = ?
+            WHERE id = ? AND email_verify_token_hash = ? AND status = 'active'
+          `)
+          .run(now, found.id, tokenHash);
+        if (upd.changes !== 1) {
+          db.exec('ROLLBACK');
+          res.status(400).json({ error: 'Verification link is invalid or has expired.' });
+          return;
+        }
       }
-      db.prepare(`
-        UPDATE users
-        SET email = ?, pending_email = NULL, email_verified = 1,
-            email_verify_token_hash = NULL, email_verify_expires_at = NULL, updated_at = ?
-        WHERE id = ?
-      `).run(found.pending_email, now, found.id);
-    } else {
-      db.prepare(`
-        UPDATE users
-        SET email_verified = 1, email_verify_token_hash = NULL, email_verify_expires_at = NULL, updated_at = ?
-        WHERE id = ?
-      `).run(now, found.id);
-    }
 
-    writeAuditLog({
-      actorUserId: found.id,
-      actorName: found.full_name,
-      actorRole: found.role_slug,
-      action: 'email_verified',
-      entityType: 'user',
-      entityId: found.id,
-      summary: 'Email address verified.',
-      ipAddress: getClientIp(req),
-    });
+      writeAuditLog({
+        actorUserId: found.id,
+        actorName: found.full_name,
+        actorRole: found.role_slug,
+        action: 'email_verified',
+        entityType: 'user',
+        entityId: found.id,
+        summary: 'Verified email address.',
+        ipAddress: ip,
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to verify email address.' });
+      return;
+    }
     res.json({ ok: true, message: 'Email address verified successfully.' });
   });
 
@@ -1580,18 +1692,30 @@ async function createApp() {
     }
 
     const now = new Date().toISOString();
-    db.prepare('UPDATE users SET role_slug = ?, updated_at = ? WHERE id = ?').run(newRole, now, targetId);
-
-    writeAuditLog({
-      actorUserId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: 'role_change',
-      entityType: 'user',
-      entityId: targetId,
-      summary: `Changed role for ${target.full_name} from ${target.role_slug.replace(/_/g, ' ')} to ${newRole.replace(/_/g, ' ')}.`,
-      ipAddress: getClientIp(req),
-    });
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE users SET role_slug = ?, updated_at = ? WHERE id = ?').run(newRole, now, targetId);
+      // Revoke active sessions so permission changes take effect immediately on next request
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(
+        now,
+        targetId
+      );
+      writeAuditLog({
+        actorUserId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'role_change',
+        entityType: 'user',
+        entityId: targetId,
+        summary: `Changed role for ${target.full_name} from ${target.role_slug.replace(/_/g, ' ')} to ${newRole.replace(/_/g, ' ')}; active sessions revoked.`,
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to update user role.' });
+      return;
+    }
 
     res.json({ user: formatUserResponse(getUserWithProfileById(targetId)!) });
   });
@@ -2092,6 +2216,10 @@ async function createApp() {
     });
   });
 
+  // Centralized CMS API routes (public published read + contact/inquiry submission + RBAC admin CRUD)
+  registerPublicCmsRoutes(app);
+  registerAdminCmsRoutes(app, requirePermission);
+
   // Catch unknown /api routes cleanly (never return HTML for API requests)
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
@@ -2117,8 +2245,28 @@ async function createApp() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+    });
+    // Vite 8 emits transport.connect(...) inside /@vite/client even when ws/hmr are false.
+    // Disable that call in middleware mode while preserving all Vite client exports (styles, overlays, hot context).
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) {
+          next();
+          return;
+        }
+        const patched = result.code.replace(
+          /transport\.connect\(createHMRHandler\(handleMessage\)\);/g,
+          '/* HMR WebSocket disabled in middleware mode */'
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(patched);
+      } catch {
+        next();
+      }
     });
     app.use(vite.middlewares);
   } else {

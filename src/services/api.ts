@@ -36,12 +36,16 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${memoryBearerToken}`;
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15_000);
+
   try {
     const res = await fetch(path, {
       method: options.method ?? 'GET',
       credentials: 'include',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
     });
 
     const contentType = res.headers.get('content-type') ?? '';
@@ -62,11 +66,16 @@ export async function apiRequest<T>(
       status: res.status,
       data: payload as T,
     };
-  } catch {
+  } catch (err) {
+    const isTimeout = err instanceof DOMException && err.name === 'AbortError';
     return {
       ok: false,
-      status: 0,
-      error: 'Unable to reach the server. Please check your connection and try again.',
+      status: isTimeout ? 408 : 0,
+      error: isTimeout
+        ? 'The request timed out. Please try again.'
+        : 'Unable to reach the server. Please check your connection and try again.',
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

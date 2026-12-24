@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
-import { WORK_AREAS } from '../../data/initialDatabase';
 import { BrandLogo } from '../ui/BrandLogo';
 import { isSafeUrl } from '../../utils/security';
 import { RouteSeo } from '../RouteSeo';
@@ -29,7 +28,7 @@ interface DropdownGroup {
 
 export function PublicLayout() {
   const { user, isAdminTier } = useAuth();
-  const { db } = usePlatform();
+  const { db, contentError, refreshContent } = usePlatform();
   const s = db.siteSettings;
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -62,49 +61,34 @@ export function PublicLayout() {
     };
   }, []);
 
-  const dropdowns: DropdownGroup[] = [
-    {
-      label: 'About Us',
-      to: '/about',
-      items: [
-        { label: 'Overview', to: '/about' },
-        { label: 'History & Origin', to: '/about/history' },
-        { label: 'Mission & Vision', to: '/about/mission-vision' },
-        { label: 'Our Focus Areas', to: '/our-work' },
-        { label: 'Institutional Values', to: '/about/values' },
-        { label: 'Leadership & Team', to: '/team' },
-      ],
-    },
-    {
-      label: 'Research',
-      to: '/research',
-      items: [
-        { label: 'All Research', to: '/research' },
-        { label: 'Ongoing Projects', to: '/research/ongoing' },
-        { label: 'Completed Studies', to: '/research/completed' },
-      ],
-    },
-    {
-      label: 'Publications',
-      to: '/publications',
-      items: [
-        { label: 'All Publications', to: '/publications' },
-        { label: 'Research Papers', to: '/publications/research-papers' },
-        { label: 'Reports', to: '/publications/reports' },
-        { label: 'Policy Briefs', to: '/publications/policy-briefs' },
-        { label: 'Academic Articles', to: '/publications/academic-articles' },
-        { label: 'Educational Resources', to: '/publications/educational-resources' },
-      ],
-    },
-    {
-      label: 'News & Insights',
-      to: '/news',
-      items: [
-        { label: 'All News & Insights', to: '/news' },
-        { label: 'Media Gallery', to: '/gallery' },
-      ],
-    },
-  ];
+  const activeNav = db.navigation
+    .filter((item) => item.isActive)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const headerTopItems = activeNav.filter(
+    (item) => item.menuLocation === 'header' && !item.parentId
+  );
+
+  const dropdowns: DropdownGroup[] = headerTopItems
+    .map((parent) => {
+      const children = activeNav.filter(
+        (child) => child.menuLocation === 'header' && child.parentId === parent.id
+      );
+      if (children.length === 0) return null;
+      return {
+        label: parent.label,
+        to: parent.toPath,
+        items: children.map((c) => ({ label: c.label, to: c.toPath })),
+      };
+    })
+    .filter((g): g is DropdownGroup => g !== null);
+
+  const footerInstitutionLinks = activeNav.filter(
+    (item) => item.menuLocation === 'footer_institution' && !item.parentId
+  );
+  const footerResearchLinks = activeNav.filter(
+    (item) => item.menuLocation === 'footer_research' && !item.parentId
+  );
 
   const isActive = (to: string) =>
     to === '/'
@@ -153,7 +137,7 @@ export function PublicLayout() {
       seoTitle = `${aboutLabels[subSlug]} | ${s.shortName}`;
     }
   } else if (basePath === '/our-work' && subSlug) {
-    const area = WORK_AREAS.find((w) => w.slug === subSlug);
+    const area = db.workAreas.find((w) => w.slug === subSlug);
     if (area) {
       seoTitle = `${area.title} | ${s.shortName}`;
       seoDescription = area.tagline;
@@ -350,56 +334,29 @@ export function PublicLayout() {
             aria-label="Primary navigation"
             className="hidden lg:flex items-center gap-5 xl:gap-6"
           >
-            <Link
-              to="/"
-              aria-current={location.pathname === '/' ? 'page' : undefined}
-              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
-                location.pathname === '/'
-                  ? 'text-brand-green border-brand-green'
-                  : 'text-ink-muted border-transparent hover:text-brand-green'
-              }`}
-            >
-              Home
-            </Link>
-
-            {dropdowns.slice(0, 3).map((group) => renderDropdown(group, 'w-56'))}
-
-            <Link
-              to="/programs"
-              aria-current={isActive('/programs') ? 'page' : undefined}
-              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
-                isActive('/programs')
-                  ? 'text-brand-green border-brand-green'
-                  : 'text-ink-muted border-transparent hover:text-brand-green'
-              }`}
-            >
-              Programs
-            </Link>
-
-            {dropdowns.slice(3).map((group) => renderDropdown(group, 'w-52'))}
-
-            <Link
-              to="/events"
-              aria-current={isActive('/events') ? 'page' : undefined}
-              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
-                isActive('/events')
-                  ? 'text-brand-green border-brand-green'
-                  : 'text-ink-muted border-transparent hover:text-brand-green'
-              }`}
-            >
-              Events
-            </Link>
-            <Link
-              to="/contact"
-              aria-current={isActive('/contact') ? 'page' : undefined}
-              className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
-                isActive('/contact')
-                  ? 'text-brand-green border-brand-green'
-                  : 'text-ink-muted border-transparent hover:text-brand-green'
-              }`}
-            >
-              Contact
-            </Link>
+            {headerTopItems.map((item) => {
+              const group = dropdowns.find((d) => d.to === item.toPath && d.label === item.label);
+              if (group) {
+                return renderDropdown(
+                  group,
+                  item.toPath === '/news' ? 'w-52' : 'w-56'
+                );
+              }
+              return (
+                <Link
+                  key={item.id}
+                  to={item.toPath}
+                  aria-current={isActive(item.toPath) ? 'page' : undefined}
+                  className={`text-sm font-medium whitespace-nowrap transition-colors py-1 border-b-2 ${
+                    isActive(item.toPath)
+                      ? 'text-brand-green border-brand-green'
+                      : 'text-ink-muted border-transparent hover:text-brand-green'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -519,6 +476,24 @@ export function PublicLayout() {
         )}
       </header>
 
+      {contentError && (
+        <div
+          role="alert"
+          className="bg-status-danger-bg border-b border-status-danger/25 px-4 sm:px-6 py-2.5 text-xs text-status-danger"
+        >
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span>Unable to refresh live records from the database: {contentError}</span>
+            <button
+              type="button"
+              onClick={() => void refreshContent()}
+              className="font-semibold underline hover:no-underline cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <Outlet />
       </main>
@@ -539,24 +514,30 @@ export function PublicLayout() {
             <h2 className="text-xs font-semibold uppercase tracking-widest text-white/80 mb-1">
               Institution
             </h2>
-            <Link to="/about" className="text-white/85 hover:text-white hover:underline">About Us</Link>
-            <Link to="/about/history" className="text-white/85 hover:text-white hover:underline">Origin & History</Link>
-            <Link to="/our-work" className="text-white/85 hover:text-white hover:underline">Our Work</Link>
-            <Link to="/programs" className="text-white/85 hover:text-white hover:underline">Programs</Link>
-            <Link to="/team" className="text-white/85 hover:text-white hover:underline">Our Team</Link>
-            <Link to="/gallery" className="text-white/85 hover:text-white hover:underline">Gallery</Link>
+            {footerInstitutionLinks.map((item) => (
+              <Link
+                key={item.id}
+                to={item.toPath}
+                className="text-white/85 hover:text-white hover:underline"
+              >
+                {item.label}
+              </Link>
+            ))}
           </div>
 
           <div className="flex flex-col gap-2.5 text-sm">
             <h2 className="text-xs font-semibold uppercase tracking-widest text-white/80 mb-1">
               Research & Archive
             </h2>
-            <Link to="/research" className="text-white/85 hover:text-white hover:underline">Research Directory</Link>
-            <Link to="/publications" className="text-white/85 hover:text-white hover:underline">Publications Library</Link>
-            <Link to="/news" className="text-white/85 hover:text-white hover:underline">News &amp; Insights</Link>
-            <Link to="/events" className="text-white/85 hover:text-white hover:underline">Events</Link>
-            <Link to="/search" className="text-white/85 hover:text-white hover:underline">Search Archive</Link>
-            <Link to="/faq" className="text-white/85 hover:text-white hover:underline">FAQ</Link>
+            {footerResearchLinks.map((item) => (
+              <Link
+                key={item.id}
+                to={item.toPath}
+                className="text-white/85 hover:text-white hover:underline"
+              >
+                {item.label}
+              </Link>
+            ))}
             {user && !isAdminTier ? (
               <Link to="/dashboard" className="text-white/85 hover:text-white hover:underline">Dashboard</Link>
             ) : (

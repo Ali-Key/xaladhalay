@@ -735,9 +735,9 @@ export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                 </p>
               </section>
               <section className="flex flex-col gap-2">
-                <h2 className="font-headline text-lg font-semibold text-ink">3. Storage and Preview Environment</h2>
+                <h2 className="font-headline text-lg font-semibold text-ink">3. Storage and Security</h2>
                 <p>
-                  In this browser-based preview environment, form submissions and editorial records are stored locally in your browser via <code>localStorage</code> rather than on a remote server. When connected to a live PostgreSQL / Supabase deployment, records are protected by server-side access controls and encrypted transport.
+                  Form submissions and institutional records are stored in the platform&apos;s centralized server-side database rather than browser local storage. Administrative access to submitted correspondence is restricted by server-enforced authentication, role-based access control (RBAC), rate limiting, and audit logging.
                 </p>
               </section>
               <section className="flex flex-col gap-2">
