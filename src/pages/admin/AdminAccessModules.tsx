@@ -349,7 +349,8 @@ export function AdminUsersDirectoryModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">User</th>
@@ -378,13 +379,13 @@ export function AdminUsersDirectoryModule() {
                           <p className="font-semibold text-ink truncate">
                             {u.fullName}{isSelf ? ' (You)' : ''}
                           </p>
-                          <p className="text-[11px] text-ink-subtle truncate">@{u.username}</p>
+                          <p className="text-xs text-ink-subtle truncate">@{u.username}</p>
                         </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-ink-muted whitespace-nowrap">
                       <p>{u.email}</p>
-                      <p className="text-[11px] text-ink-subtle">
+                      <p className="text-xs text-ink-subtle">
                         {u.emailVerified ? 'Verified' : 'Unverified'}
                       </p>
                     </td>
@@ -418,7 +419,7 @@ export function AdminUsersDirectoryModule() {
                           <button
                             type="button"
                             onClick={() => openEdit(u)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border-control text-[11px] font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border-control text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" /> Edit
                           </button>
@@ -428,7 +429,7 @@ export function AdminUsersDirectoryModule() {
                             type="button"
                             onClick={() => void issueResetLink(u)}
                             title="Issue one-time password reset link"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border-control text-[11px] font-semibold text-brand-green hover:bg-brand-green-tint cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border-control text-xs font-semibold text-brand-green hover:bg-brand-green-tint cursor-pointer"
                           >
                             <KeyRound className="w-3 h-3" /> Reset
                           </button>
@@ -443,7 +444,7 @@ export function AdminUsersDirectoryModule() {
                                 setStatusConfirm({ target: u, nextStatus: next });
                               }
                             }}
-                            className="rounded border border-border-control px-2 py-1 bg-surface text-[11px] text-ink"
+                            className="rounded border border-border-control px-2 py-1 bg-surface text-xs text-ink"
                           >
                             <option value="">Status…</option>
                             {u.status !== 'active' && <option value="active">Activate</option>}
@@ -588,7 +589,7 @@ export function AdminUsersDirectoryModule() {
               readOnly
               value={resetLinkModal.resetUrl}
               onFocus={(e) => e.currentTarget.select()}
-              className="rounded-md border border-border-control bg-surface-muted px-3 py-2 font-mono text-[11px] text-ink"
+              className="rounded-md border border-border-control bg-surface-muted px-3 py-2 font-mono text-xs text-ink"
             />
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -675,7 +676,7 @@ export function AdminProfilesModule() {
                   <UserAvatar src={p.avatarUrl} name={p.fullName} size="md" />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink truncate">{p.fullName}</p>
-                    <p className="text-[11px] text-ink-subtle truncate">@{p.username} · {p.roleName}</p>
+                    <p className="text-xs text-ink-subtle truncate">@{p.username} · {p.roleName}</p>
                   </div>
                 </div>
                 <StatusBadge status={p.status} />
@@ -690,7 +691,7 @@ export function AdminProfilesModule() {
                 {p.position && <p className="truncate"><strong className="text-ink">Position:</strong> {p.position}</p>}
                 {p.bio && <p className="text-ink-subtle line-clamp-2 pt-1">{p.bio}</p>}
               </div>
-              <div className="mt-auto pt-2 flex items-center justify-between text-[11px] text-ink-subtle">
+              <div className="mt-auto pt-2 flex items-center justify-between text-xs text-ink-subtle">
                 <span>Joined {formatDateShort(p.createdAt)}</span>
                 <Link to="/admin/users" className="font-semibold text-brand-green hover:underline">
                   Manage in Users
@@ -768,14 +769,15 @@ export function AdminRolesModule() {
       </div>
       {error && <AlertBanner tone="danger">{error}</AlertBanner>}
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold min-w-[200px]">Permission</th>
               {roles.map((r) => (
                 <th key={r.slug} className="px-4 py-3 font-semibold text-center whitespace-nowrap">
                   <div>{r.name}</div>
-                  <div className="text-[10px] font-normal text-ink-subtle tabular-nums">
+                  <div className="text-xs font-normal text-ink-subtle tabular-nums">
                     {r.userCount} user{r.userCount === 1 ? '' : 's'}
                   </div>
                 </th>
@@ -787,7 +789,7 @@ export function AdminRolesModule() {
               <tr key={perm.slug}>
                 <td className="px-4 py-3">
                   <p className="font-semibold text-ink">{perm.label}</p>
-                  <p className="text-[11px] text-ink-subtle">{perm.category}</p>
+                  <p className="text-xs text-ink-subtle">{perm.category}</p>
                 </td>
                 {roles.map((role) => {
                   const checked = role.permissions.includes(perm.slug);
@@ -935,7 +937,7 @@ export function AdminReportsModule() {
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3 text-xs">
                 {report.recentRegistrations.map((row) => (
                   <div key={row.day} className="bg-surface-muted border border-border-hairline rounded-md p-3 text-center">
-                    <p className="text-[10px] font-mono text-ink-subtle">{row.day}</p>
+                    <p className="text-xs font-mono text-ink-subtle">{row.day}</p>
                     <p className="text-lg font-bold text-brand-green tabular-nums mt-1">{row.count}</p>
                   </div>
                 ))}
@@ -1019,7 +1021,8 @@ export function AdminServerAuditLogsModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Timestamp</th>
@@ -1035,22 +1038,22 @@ export function AdminServerAuditLogsModule() {
             ) : (
               data.items.map((log) => (
                 <tr key={log.id}>
-                  <td className="px-4 py-3 font-mono text-[11px] text-ink-subtle whitespace-nowrap">
+                  <td className="px-4 py-3 font-mono text-xs text-ink-subtle whitespace-nowrap">
                     {new Date(log.timestamp).toLocaleString()}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <p className="font-semibold text-ink">{log.actor_name}</p>
-                    <p className="text-[10px] text-ink-subtle capitalize">
+                    <p className="text-xs text-ink-subtle capitalize">
                       {log.actor_role.replace(/_/g, ' ')}
                     </p>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="inline-flex px-2 py-0.5 rounded bg-surface-muted border border-border-hairline text-[11px] font-medium capitalize">
+                    <span className="inline-flex px-2 py-0.5 rounded bg-surface-muted border border-border-hairline text-xs font-medium capitalize">
                       {log.action.replace(/_/g, ' ')}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-ink-muted">{log.summary}</td>
-                  <td className="px-4 py-3 font-mono text-[11px] text-ink-subtle whitespace-nowrap">
+                  <td className="px-4 py-3 font-mono text-xs text-ink-subtle whitespace-nowrap">
                     {log.ip_address || '—'}
                   </td>
                 </tr>

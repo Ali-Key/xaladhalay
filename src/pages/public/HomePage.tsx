@@ -88,17 +88,18 @@ export function HomePage() {
 
           <div className="lg:col-span-6 flex flex-col">
             <figure className="h-full rounded-md overflow-hidden border border-border-hairline bg-surface-muted flex flex-col">
-              <div className="flex-1 min-h-[300px] lg:min-h-[380px] overflow-hidden">
+              <div className="flex-1 aspect-[4/3] lg:aspect-auto lg:min-h-[380px] overflow-hidden">
                 <SafeImage
                   src={ASSETS.heroDialogue}
                   alt="Community dialogue and reconciliation roundtable session in Mogadishu"
                   eager
+                  sizes="(max-width: 1024px) 100vw, 50vw"
                   className="w-full h-full object-cover"
                   fallbackTitle="Community Dialogue Roundtable"
                 />
               </div>
               <figcaption className="px-4 py-2.5 text-xs text-ink-muted border-t border-border-hairline bg-surface-subtle">
-                Illustrative institutional photography: Community dialogue and consensus-building roundtable.
+                Community dialogue and consensus-building roundtable in Mogadishu.
               </figcaption>
             </figure>
           </div>
@@ -241,6 +242,7 @@ export function HomePage() {
                   <SafeImage
                     src={leadResearch.imageUrl ?? ASSETS.researchArchive}
                     alt={leadResearch.imageAlt ?? leadResearch.title}
+                    sizes="(max-width: 1024px) 100vw, 58vw"
                     className="w-full h-full object-cover"
                     fallbackTitle={leadResearch.title}
                   />
@@ -251,7 +253,7 @@ export function HomePage() {
                       <span
                         className={
                           leadResearch.projectStatus === 'ongoing'
-                            ? 'text-brand-green font-semibold'
+                            ? 'text-status-info font-semibold'
                             : 'text-brand-green font-semibold'
                         }
                       >
@@ -338,12 +340,10 @@ export function HomePage() {
               ['Inclusive Dialogue', 'Creating safe, structured spaces where diverse stakeholders are heard with dignity.'],
               ['Community Engagement', 'Working alongside elders, women, youth, and educators from the ground up.'],
               ['Sustainable Reconciliation', 'Building durable social trust that outlives short-term mediation efforts.'],
-            ].map(([title, body], idx) => (
+            ].map(([title, body]) => (
               <div
                 key={title}
-                className={`border-t-2 pt-5 flex flex-col gap-2 ${
-                  idx % 2 === 0 ? 'border-brand-green' : 'border-brand-green'
-                }`}
+                className="border-t-2 border-brand-green pt-5 flex flex-col gap-2"
               >
                 <h3 className="font-title text-lg font-semibold text-ink">{title}</h3>
                 <p className="text-sm text-ink-muted leading-relaxed">{body}</p>
@@ -370,18 +370,18 @@ export function HomePage() {
                 Browse Library
               </Link>
             </div>
-            <div className="flex flex-col gap-4">
+            <div className="divide-y divide-border-hairline border-b border-border-hairline">
               {publishedPubs.map((pub) => (
                 <Link
                   key={pub.id}
                   to={`/publications/${pub.slug}`}
-                  className="bg-surface border border-border-hairline rounded-md p-5 hover:border-brand-green transition-colors flex flex-col gap-2"
+                  className="group py-5 first:pt-2 flex flex-col gap-1.5 transition-colors"
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-brand-green">{pub.categoryName}</span>
                     <span className="font-mono text-ink-muted tabular-nums">{pub.year}</span>
                   </div>
-                  <h3 className="font-title text-base font-semibold text-ink leading-snug">
+                  <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-green transition-colors leading-snug">
                     {pub.title}
                   </h3>
                   <p className="text-sm text-ink-muted line-clamp-2">{pub.abstract}</p>
@@ -404,29 +404,30 @@ export function HomePage() {
                 All Programs
               </Link>
             </div>
-            <div className="flex flex-col gap-4">
-              {publishedPrograms.slice(0, 1).map((prog) => (
+            <div className="grid grid-cols-1 gap-4">
+              {publishedPrograms.slice(0, 2).map((prog) => (
                 <Link
                   key={prog.id}
                   to={`/programs/${prog.slug}`}
-                  className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col"
+                  className="group bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col sm:flex-row"
                 >
-                  <div className="h-56 overflow-hidden border-b border-border-hairline">
+                  <div className="sm:w-44 h-44 sm:h-auto shrink-0 overflow-hidden border-b sm:border-b-0 sm:border-r border-border-hairline">
                     <SafeImage
                       src={prog.imageUrl ?? ASSETS.peaceWorkshop}
                       alt={prog.imageAlt ?? prog.title}
+                      sizes="(max-width: 640px) 100vw, 180px"
                       className="w-full h-full object-cover"
                       fallbackTitle={prog.title}
                     />
                   </div>
-                  <div className="p-6 flex flex-col gap-2">
+                  <div className="p-5 flex flex-col justify-center gap-1.5 min-w-0">
                     <span className="text-xs font-semibold text-brand-green capitalize">
                       {prog.programStatus} Program
                     </span>
-                    <h3 className="font-title text-xl font-semibold text-ink">
+                    <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-green transition-colors leading-snug">
                       {prog.title}
                     </h3>
-                    <p className="text-sm text-ink-muted leading-relaxed">
+                    <p className="text-sm text-ink-muted leading-relaxed line-clamp-2">
                       {prog.summary}
                     </p>
                   </div>
@@ -440,8 +441,8 @@ export function HomePage() {
       {/* 8. Latest News & 9. Upcoming Events */}
       <section className="py-16 lg:py-20 px-4 sm:px-6 bg-bg-page border-b border-border-hairline">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
-          <div className="lg:col-span-7 flex flex-col gap-5">
-            <div className="flex items-end justify-between">
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            <div className="flex items-end justify-between border-b border-border-hairline pb-3">
               <h2 className="font-headline text-2xl lg:text-3xl font-semibold text-ink">
                 Latest News & Insights
               </h2>
@@ -449,19 +450,19 @@ export function HomePage() {
                 View all
               </Link>
             </div>
-            <div className="flex flex-col gap-4">
+            <div className="divide-y divide-border-hairline border-b border-border-hairline">
               {publishedNews.map((article) => (
                 <Link
                   key={article.id}
                   to={`/news/${article.slug}`}
-                  className="bg-surface-muted border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
+                  className="group py-5 first:pt-2 flex flex-col gap-1.5"
                 >
                   <div className="text-xs text-ink-subtle flex items-center gap-2">
                     <span className="font-semibold text-brand-green">{article.category}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{formatDateShort(article.publicationDate)}</span>
                   </div>
-                  <h3 className="font-title text-lg font-semibold text-ink">
+                  <h3 className="font-title text-xl font-semibold text-ink group-hover:text-brand-green transition-colors">
                     {article.title}
                   </h3>
                   <p className="text-sm text-ink-subtle leading-relaxed">{article.summary}</p>
@@ -470,8 +471,8 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col gap-5">
-            <div className="flex items-end justify-between">
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            <div className="flex items-end justify-between border-b border-border-hairline pb-3">
               <h2 className="font-headline text-2xl lg:text-3xl font-semibold text-ink">
                 Upcoming Events
               </h2>
@@ -479,12 +480,12 @@ export function HomePage() {
                 View all
               </Link>
             </div>
-            <div className="flex flex-col gap-4">
+            <div className="divide-y divide-border-hairline border-b border-border-hairline">
               {upcomingEvents.map((ev) => (
                 <Link
                   key={ev.id}
                   to={`/events/${ev.slug}`}
-                  className="bg-surface-muted border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
+                  className="group py-5 first:pt-2 flex flex-col gap-1.5"
                 >
                   <div className="flex items-center gap-2 text-xs font-semibold text-brand-green">
                     <Calendar className="w-4 h-4 shrink-0" />
@@ -492,7 +493,7 @@ export function HomePage() {
                     <span aria-hidden="true">·</span>
                     <span className="font-normal text-ink-subtle truncate">{ev.venue}</span>
                   </div>
-                  <h3 className="font-title text-base font-semibold text-ink">{ev.title}</h3>
+                  <h3 className="font-title text-lg font-semibold text-ink group-hover:text-brand-green transition-colors">{ev.title}</h3>
                   <p className="text-sm text-ink-subtle line-clamp-2">{ev.description}</p>
                 </Link>
               ))}

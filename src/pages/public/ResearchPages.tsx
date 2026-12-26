@@ -4,12 +4,12 @@ import { Search, Copy, Check, CheckCircle2 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
 import { PageHero } from './AboutPages';
-import { EmptyState, Pagination } from '../../components/ui/InstitutionalUI';
+import { EmptyState, FormattedProse, GridSkeleton, Pagination } from '../../components/ui/InstitutionalUI';
 
 const PAGE_SIZE = 9;
 
 export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 'completed' }) {
-  const { db } = usePlatform();
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState(presetStatus ?? 'all');
@@ -79,7 +79,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by title, region, or keyword..."
-                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
+                  className="w-full rounded-md border border-border-control bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
                 />
               </div>
             </label>
@@ -149,7 +149,23 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
             </div>
           </div>
 
-          {filtered.length === 0 ? (
+          {loadingContent && published.length === 0 ? (
+            <GridSkeleton count={6} cols={3} heightClass="h-72" label="Loading research projects" />
+          ) : published.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load research records"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : filtered.length === 0 ? (
             <EmptyState
               title="No matching research records"
               description="Adjust your filters or search query."
@@ -164,10 +180,11 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                 >
                   <div>
                     {item.imageUrl && (
-                      <div className="h-48 overflow-hidden border-b border-border-hairline">
+                      <div className="aspect-[16/10] overflow-hidden border-b border-border-hairline">
                         <SafeImage
                           src={item.imageUrl}
                           alt={item.imageAlt ?? item.title}
+                          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                           className="w-full h-full object-cover"
                           fallbackTitle={item.title}
                         />
@@ -178,7 +195,7 @@ export function ResearchListPage({ presetStatus }: { presetStatus?: 'ongoing' | 
                         <span
                           className={
                             item.projectStatus === 'ongoing'
-                              ? 'font-semibold text-brand-green capitalize'
+                              ? 'font-semibold text-status-info capitalize'
                               : 'font-semibold text-brand-green capitalize'
                           }
                         >
@@ -260,19 +277,20 @@ export function ResearchDetailPage() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
           <div className="lg:col-span-8 flex flex-col gap-6">
             {project.imageUrl && (
-              <div className="rounded-md overflow-hidden border border-border-hairline bg-surface">
+              <div className="aspect-[16/9] rounded-md overflow-hidden border border-border-hairline bg-surface">
                 <SafeImage
                   src={project.imageUrl}
                   alt={project.imageAlt ?? project.title}
-                  className="w-full h-80 object-cover"
+                  sizes="(max-width: 1024px) 100vw, 66vw"
+                  className="w-full h-full object-cover"
                   fallbackTitle={project.title}
                 />
               </div>
             )}
             <div className="bg-surface border border-border-hairline rounded-md p-6 sm:p-8 flex flex-col gap-6">
               <div>
-                <h2 className="font-headline text-2xl font-semibold text-ink mb-2">Overview</h2>
-                <p className="text-base text-ink-muted leading-relaxed">{project.description}</p>
+                <h2 className="font-headline text-2xl font-semibold text-ink mb-3">Overview</h2>
+                <FormattedProse text={project.description} />
               </div>
               {project.objectives.length > 0 && (
                 <div>
@@ -290,8 +308,8 @@ export function ResearchDetailPage() {
                 </div>
               )}
               <div>
-                <h2 className="font-headline text-xl font-semibold text-ink mb-2">Methodology</h2>
-                <p className="text-sm text-ink-muted leading-relaxed">{project.methodology}</p>
+                <h2 className="font-headline text-xl font-semibold text-ink mb-3">Methodology</h2>
+                <FormattedProse text={project.methodology} className="text-sm" />
               </div>
             </div>
             <Link to="/research" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">

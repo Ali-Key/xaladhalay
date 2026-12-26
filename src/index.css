@@ -53,6 +53,7 @@
 
   /* Typography */
   --font-primary: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
 
   /* Spacing scale */
   --spacing-xs: 4px;
@@ -107,9 +108,9 @@
   --color-status-info-bg: var(--status-info-bg);
 
   /* Typography */
-  --font-display: var(--font-primary);
-  --font-headline: var(--font-primary);
-  --font-title: var(--font-primary);
+  --font-display: var(--font-serif);
+  --font-headline: var(--font-serif);
+  --font-title: var(--font-serif);
   --font-body: var(--font-primary);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -176,4 +177,25 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+progress.profile-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--brand-neutral);
+  border: 1px solid var(--border);
+}
+progress.profile-progress::-webkit-progress-bar {
+  background-color: var(--brand-neutral);
+}
+progress.profile-progress::-webkit-progress-value {
+  background-color: var(--brand-green);
+  border-radius: 9999px;
+  transition: width 200ms ease;
+}
+progress.profile-progress::-moz-progress-bar {
+  background-color: var(--brand-green);
+  border-radius: 9999px;
 }

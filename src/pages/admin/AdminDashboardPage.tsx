@@ -83,26 +83,30 @@ export function AdminDashboardPage() {
     { name: 'Gallery', count: db.galleryItems.length },
   ];
 
-  const researchBreakdown = [
-    {
-      name: 'Ongoing',
-      count: db.researchProjects.filter((r) => r.projectStatus === 'ongoing').length,
-      color: 'var(--brand-blue)',
-    },
-    {
-      name: 'Completed',
-      count: db.researchProjects.filter((r) => r.projectStatus === 'completed').length,
-      color: 'var(--brand-green)',
-    },
+  const ongoingCount = db.researchProjects.filter((r) => r.projectStatus === 'ongoing').length;
+  const completedCount = db.researchProjects.filter((r) => r.projectStatus === 'completed').length;
+
+  // Mutually exclusive editorial publishing stages (no double counting)
+  const researchPublishBreakdown = [
     {
       name: 'Published',
       count: db.researchProjects.filter((r) => r.publishStatus === 'published').length,
+      color: 'var(--brand-green)',
+    },
+    {
+      name: 'In Review',
+      count: db.researchProjects.filter((r) => r.publishStatus === 'in_review').length,
       color: 'var(--brand-blue-dark)',
     },
     {
       name: 'Draft',
       count: db.researchProjects.filter((r) => r.publishStatus === 'draft').length,
       color: 'var(--text-secondary)',
+    },
+    {
+      name: 'Archived',
+      count: db.researchProjects.filter((r) => r.publishStatus === 'archived').length,
+      color: 'var(--border-strong)',
     },
   ];
 
@@ -135,10 +139,10 @@ export function AdminDashboardPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: 'Total Accounts', value: accountData.stats.totalUsers, sub: `${accountData.stats.activeUsers} active`, icon: Users, to: '/admin/users', blue: true },
-              { label: 'Member Accounts', value: accountData.stats.memberAccounts, sub: `${accountData.stats.suspendedUsers} suspended`, icon: UserCheck, to: '/admin/profiles', blue: false },
-              { label: 'Admin Tier', value: accountData.stats.adminAccounts, sub: 'Restricted portal roles', icon: ShieldCheck, to: '/admin/roles', blue: true },
-              { label: 'Active Sessions', value: accountData.stats.activeSessions, sub: 'Valid signed-in sessions', icon: KeyRound, to: '/admin/audit-logs', blue: false },
+              { label: 'Total Accounts', value: accountData.stats.totalUsers, sub: `${accountData.stats.activeUsers} active`, icon: Users, to: '/admin/users' },
+              { label: 'Member Accounts', value: accountData.stats.memberAccounts, sub: `${accountData.stats.suspendedUsers} suspended`, icon: UserCheck, to: '/admin/profiles' },
+              { label: 'Admin Tier', value: accountData.stats.adminAccounts, sub: 'Restricted portal roles', icon: ShieldCheck, to: '/admin/roles' },
+              { label: 'Active Sessions', value: accountData.stats.activeSessions, sub: 'Valid signed-in sessions', icon: KeyRound, to: '/admin/audit-logs' },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -148,15 +152,11 @@ export function AdminDashboardPage() {
                   className="rounded-md border border-border-hairline bg-surface-subtle p-4 hover:border-brand-green transition-colors flex items-center justify-between gap-3"
                 >
                   <div>
-                    <p className="text-[11px] font-medium text-ink-muted">{item.label}</p>
+                    <p className="text-xs font-medium text-ink-muted">{item.label}</p>
                     <p className="text-xl font-bold text-ink tabular-nums mt-0.5">{item.value}</p>
-                    <p className="text-[11px] text-ink-subtle">{item.sub}</p>
+                    <p className="text-xs text-ink-subtle">{item.sub}</p>
                   </div>
-                  <div
-                    className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${
-                      item.blue ? 'bg-brand-green-tint text-brand-green' : 'bg-brand-green-tint text-brand-green'
-                    }`}
-                  >
+                  <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0 bg-brand-green-tint text-brand-green">
                     <Icon className="w-4 h-4" />
                   </div>
                 </Link>
@@ -168,9 +168,8 @@ export function AdminDashboardPage() {
 
       {/* Real KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {stats.map((stat, idx) => {
+        {stats.map((stat) => {
           const Icon = stat.icon;
-          const isBlue = idx % 2 === 0;
           return (
             <Link
               key={stat.label}
@@ -179,19 +178,13 @@ export function AdminDashboardPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <p className="text-xs font-medium text-ink-muted">{stat.label}</p>
-                <div
-                  className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
-                    isBlue
-                      ? 'bg-brand-green-tint text-brand-green'
-                      : 'bg-brand-green-tint text-brand-green'
-                  }`}
-                >
+                <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-brand-green-tint text-brand-green">
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
               <div>
                 <p className="text-2xl font-bold text-ink tabular-nums">{stat.value}</p>
-                <p className="text-[11px] text-ink-subtle mt-0.5">{stat.sub}</p>
+                <p className="text-xs text-ink-subtle mt-0.5">{stat.sub}</p>
               </div>
             </Link>
           );
@@ -233,18 +226,18 @@ export function AdminDashboardPage() {
 
         <div className="lg:col-span-5 bg-surface border border-border-hairline rounded-lg p-5 flex flex-col gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-ink">Research Project Breakdown</h2>
+            <h2 className="text-sm font-semibold text-ink">Research Editorial Pipeline</h2>
             <p className="text-xs text-ink-subtle">
-              Active research status and editorial publishing stage
+              Mutually exclusive publishing stage (sums to {totalResearch} project{totalResearch === 1 ? '' : 's'})
             </p>
           </div>
           <div
-            className="h-64 w-full"
+            className="h-56 w-full"
             role="img"
-            aria-label={`Research project breakdown: ${researchBreakdown.map((d) => `${d.name} ${d.count}`).join(', ')}`}
+            aria-label={`Research editorial pipeline: ${researchPublishBreakdown.map((d) => `${d.name} ${d.count}`).join(', ')}`}
           >
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={researchBreakdown} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+              <BarChart data={researchPublishBreakdown} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="name" tick={{ fontSize: 12, fill: 'var(--text-secondary-strong)' }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--text-secondary-strong)' }} />
@@ -257,12 +250,19 @@ export function AdminDashboardPage() {
                   }}
                 />
                 <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                  {researchBreakdown.map((entry) => (
+                  {researchPublishBreakdown.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
+          </div>
+          <div className="pt-3 border-t border-border-hairline flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+            <span>Project status:</span>
+            <div className="flex items-center gap-4 tabular-nums">
+              <span><strong className="text-status-info">{ongoingCount}</strong> ongoing</span>
+              <span><strong className="text-brand-green">{completedCount}</strong> completed</span>
+            </div>
           </div>
         </div>
       </div>
@@ -311,33 +311,39 @@ export function AdminDashboardPage() {
             )}
           </div>
           <div className="divide-y divide-border-hairline">
-            {accountData && accountData.recentLogs.length > 0
-              ? accountData.recentLogs.slice(0, 7).map((log) => (
-                  <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
-                    <div className="min-w-0">
-                      <p className="text-ink font-medium">{log.summary}</p>
-                      <p className="text-ink-subtle mt-0.5">
-                        {log.actor_name} · <span className="capitalize">{log.entity_type.replace(/_/g, ' ')}</span>
-                      </p>
-                    </div>
-                    <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
-                      {formatDateShort(log.timestamp)}
-                    </span>
+            {accountData && accountData.recentLogs.length > 0 ? (
+              accountData.recentLogs.slice(0, 7).map((log) => (
+                <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
+                  <div className="min-w-0">
+                    <p className="text-ink font-medium">{log.summary}</p>
+                    <p className="text-ink-subtle mt-0.5">
+                      {log.actor_name} · <span className="capitalize">{log.entity_type.replace(/_/g, ' ')}</span>
+                    </p>
                   </div>
-                ))
-              : recentLogs.map((log) => (
-                  <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
-                    <div className="min-w-0">
-                      <p className="text-ink font-medium">{log.summary}</p>
-                      <p className="text-ink-subtle mt-0.5">
-                        {log.actorName} · <span className="capitalize">{log.entityType.replace(/_/g, ' ')}</span>
-                      </p>
-                    </div>
-                    <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
-                      {formatDateShort(log.timestamp)}
-                    </span>
+                  <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
+                    {formatDateShort(log.timestamp)}
+                  </span>
+                </div>
+              ))
+            ) : recentLogs.length > 0 ? (
+              recentLogs.map((log) => (
+                <div key={log.id} className="px-5 py-3 flex items-start justify-between gap-4 text-xs">
+                  <div className="min-w-0">
+                    <p className="text-ink font-medium">{log.summary}</p>
+                    <p className="text-ink-subtle mt-0.5">
+                      {log.actorName} · <span className="capitalize">{log.entityType.replace(/_/g, ' ')}</span>
+                    </p>
                   </div>
-                ))}
+                  <span className="font-mono text-ink-subtle whitespace-nowrap shrink-0 tabular-nums">
+                    {formatDateShort(log.timestamp)}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="px-5 py-8 text-xs text-ink-subtle text-center">
+                No administrative activity recorded yet.
+              </p>
+            )}
           </div>
         </div>
 

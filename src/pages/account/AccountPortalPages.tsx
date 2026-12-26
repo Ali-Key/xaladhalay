@@ -60,6 +60,12 @@ export function AccountLayout() {
   return (
     <div className="min-h-screen bg-surface-muted flex flex-col">
       <RouteSeo title={`${activeNav?.label ?? 'Member Dashboard'} | Xaladhalay Institute`} noIndex />
+      <a
+        href="#account-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-brand-green focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <BrandAccentBar />
       <header className="bg-surface border-b border-border-hairline px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4">
         <Link to="/" className="flex items-center gap-2.5 min-w-0">
@@ -71,7 +77,7 @@ export function AccountLayout() {
             <p className="font-headline text-sm font-bold text-ink truncate">
               {db.siteSettings.shortName}
             </p>
-            <p className="text-[11px] font-medium text-brand-green truncate">Member Account</p>
+            <p className="text-xs font-medium text-brand-green truncate">Member Account</p>
           </div>
         </Link>
 
@@ -87,13 +93,13 @@ export function AccountLayout() {
             <UserAvatar src={user.avatarUrl} name={user.fullName} size="sm" />
             <div className="hidden md:block leading-tight">
               <p className="text-xs font-semibold text-ink">{user.fullName}</p>
-              <p className="text-[11px] text-ink-subtle">{user.roleName}</p>
+              <p className="text-xs text-ink-subtle">{user.roleName}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border-control text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-border-control text-xs font-semibold text-ink hover:bg-surface-muted cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Sign Out</span>
@@ -127,17 +133,9 @@ export function AccountLayout() {
               </Link>
             );
           })}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="hidden lg:flex items-center gap-2.5 px-3 py-2.5 mt-2 pt-3 border-t border-border-hairline text-xs font-semibold text-ink-subtle hover:text-status-danger cursor-pointer text-left"
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            <span>Sign Out</span>
-          </button>
         </aside>
 
-        <main className="lg:col-span-9 min-w-0">
+        <main id="account-main-content" tabIndex={-1} className="lg:col-span-9 min-w-0 focus:outline-none">
           <Outlet />
         </main>
       </div>
@@ -149,18 +147,26 @@ export function AccountLayout() {
 export function AccountDashboardPage() {
   const { user } = useAuth();
   const [activity, setActivity] = useState<UserActivityEntry[]>([]);
+  const [loadingActivity, setLoadingActivity] = useState(true);
+  const [activityError, setActivityError] = useState<string | null>(null);
+
+  const loadDashboardActivity = async () => {
+    setLoadingActivity(true);
+    setActivityError(null);
+    try {
+      const res = await apiRequest<{ activity: UserActivityEntry[] }>('/api/profile/activity');
+      if (res.ok && res.data) {
+        setActivity(res.data.activity.slice(0, 6));
+      } else {
+        setActivityError(res.error ?? 'Unable to load recent account activity.');
+      }
+    } finally {
+      setLoadingActivity(false);
+    }
+  };
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      const res = await apiRequest<{ activity: UserActivityEntry[] }>('/api/profile/activity');
-      if (active && res.ok && res.data) {
-        setActivity(res.data.activity.slice(0, 6));
-      }
-    })();
-    return () => {
-      active = false;
-    };
+    void loadDashboardActivity();
   }, []);
 
   if (!user) return null;
@@ -209,9 +215,12 @@ export function AccountDashboardPage() {
         <div className="bg-surface border border-border-hairline rounded-lg p-5">
           <p className="text-xs font-medium text-ink-subtle">Profile Completion</p>
           <p className="text-2xl font-bold text-ink tabular-nums mt-1">{pct}%</p>
-          <div className="mt-3 h-2 rounded bg-surface-muted overflow-hidden">
-            <div className="h-full bg-brand-green transition-all" style={{ width: `${pct}%` }} />
-          </div>
+          <progress
+            value={pct}
+            max={100}
+            aria-label={`Profile completion ${pct} percent`}
+            className="profile-progress mt-3 w-full h-2 block"
+          />
         </div>
         <div className="bg-surface border border-border-hairline rounded-lg p-5">
           <p className="text-xs font-medium text-ink-subtle">Account Role</p>
@@ -238,7 +247,22 @@ export function AccountDashboardPage() {
             View Security Settings
           </Link>
         </div>
-        {activity.length === 0 ? (
+        {loadingActivity ? (
+          <p className="text-xs text-ink-muted" role="status">Loading recent account activity…</p>
+        ) : activityError ? (
+          <AlertBanner tone="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{activityError}</span>
+              <button
+                type="button"
+                onClick={() => void loadDashboardActivity()}
+                className="font-semibold underline hover:no-underline cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          </AlertBanner>
+        ) : activity.length === 0 ? (
           <p className="text-xs text-ink-subtle">No recent account events recorded yet.</p>
         ) : (
           <ul className="divide-y divide-border-hairline text-xs">
@@ -470,7 +494,7 @@ export function AccountProfilePage({ embedded = false }: { embedded?: boolean })
             <input
               readOnly
               value={user.email}
-              className="rounded-md border border-border-hairline bg-surface-muted px-3 py-2 text-sm font-normal text-ink-muted"
+              className="rounded-md border border-border-disabled bg-surface-muted px-3 py-2 text-sm font-normal text-ink-muted"
             />
           </label>
           <label className="flex flex-col gap-1 font-semibold text-ink">
@@ -526,7 +550,7 @@ export function AccountProfilePage({ embedded = false }: { embedded?: boolean })
         </label>
 
         <div className="pt-3 border-t border-border-hairline flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[11px] text-ink-subtle">
+          <p className="text-xs text-ink-subtle">
             Role: <strong className="text-ink">{user.roleName}</strong> · Registered{' '}
             {formatDateShort(user.createdAt)} · Status:{' '}
             <strong className="capitalize text-ink">{user.status}</strong>
@@ -556,14 +580,24 @@ export function AccountSecurityPage({ embedded = false }: { embedded?: boolean }
   const [success, setSuccess] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionEntry[]>([]);
   const [activity, setActivity] = useState<UserActivityEntry[]>([]);
+  const [loadingSecurity, setLoadingSecurity] = useState(true);
+  const [securityError, setSecurityError] = useState<string | null>(null);
 
   const loadSecurity = async () => {
-    const res = await apiRequest<{ sessions: SessionEntry[]; activity: UserActivityEntry[] }>(
-      '/api/profile/activity'
-    );
-    if (res.ok && res.data) {
-      setSessions(res.data.sessions);
-      setActivity(res.data.activity);
+    setLoadingSecurity(true);
+    setSecurityError(null);
+    try {
+      const res = await apiRequest<{ sessions: SessionEntry[]; activity: UserActivityEntry[] }>(
+        '/api/profile/activity'
+      );
+      if (res.ok && res.data) {
+        setSessions(res.data.sessions);
+        setActivity(res.data.activity);
+      } else {
+        setSecurityError(res.error ?? 'Unable to load active sessions and account activity.');
+      }
+    } finally {
+      setLoadingSecurity(false);
     }
   };
 
@@ -691,64 +725,102 @@ export function AccountSecurityPage({ embedded = false }: { embedded?: boolean }
 
       <div className="bg-surface border border-border-hairline rounded-lg p-6 flex flex-col gap-4">
         <h2 className="text-sm font-semibold text-ink">Active Sessions</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
-              <tr>
-                <th className="px-3 py-2.5 font-semibold">Device / Browser</th>
-                <th className="px-3 py-2.5 font-semibold">Started</th>
-                <th className="px-3 py-2.5 font-semibold">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-hairline">
-              {sessions.map((s) => (
-                <tr key={s.id}>
-                  <td className="px-3 py-2.5">
-                    <p className="text-ink font-medium truncate max-w-xs">
-                      {s.userAgent || 'Browser session'}
-                    </p>
-                    <p className="text-[11px] text-ink-subtle font-mono">{s.ipAddress}</p>
-                  </td>
-                  <td className="px-3 py-2.5 text-ink-muted tabular-nums">
-                    {formatDateShort(s.createdAt)}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    {s.isCurrent ? (
-                      <span className="text-brand-green font-semibold">Current</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void revokeSession(s.id)}
-                        className="text-status-danger font-semibold hover:underline cursor-pointer"
-                      >
-                        Revoke
-                      </button>
-                    )}
-                  </td>
+        {loadingSecurity ? (
+          <p className="text-xs text-ink-muted" role="status">Loading active sessions…</p>
+        ) : securityError ? (
+          <AlertBanner tone="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{securityError}</span>
+              <button
+                type="button"
+                onClick={() => void loadSecurity()}
+                className="font-semibold underline hover:no-underline cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          </AlertBanner>
+        ) : sessions.length === 0 ? (
+          <p className="text-xs text-ink-subtle">No active browser sessions found.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-left text-xs">
+              <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
+                <tr>
+                  <th className="px-3 py-2.5 font-semibold">Device / Browser</th>
+                  <th className="px-3 py-2.5 font-semibold">Started</th>
+                  <th className="px-3 py-2.5 font-semibold">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border-hairline">
+                {sessions.map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-3 py-2.5">
+                      <p className="text-ink font-medium truncate max-w-xs">
+                        {s.userAgent || 'Browser session'}
+                      </p>
+                      <p className="text-xs text-ink-subtle font-mono">{s.ipAddress}</p>
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-muted tabular-nums">
+                      {formatDateShort(s.createdAt)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {s.isCurrent ? (
+                        <span className="text-brand-green font-semibold">Current</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void revokeSession(s.id)}
+                          className="text-status-danger font-semibold hover:underline cursor-pointer"
+                        >
+                          Revoke
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg p-6 flex flex-col gap-3">
         <h2 className="text-sm font-semibold text-ink">Account Activity</h2>
-        <ul className="divide-y divide-border-hairline text-xs">
-          {activity.map((item) => (
-            <li key={item.id} className="py-2.5 flex items-start justify-between gap-4">
-              <div>
-                <p className="text-ink">{item.summary}</p>
-                <p className="text-[11px] text-ink-subtle capitalize">
-                  {item.action.replace(/_/g, ' ')}
-                </p>
-              </div>
-              <span className="text-ink-subtle tabular-nums shrink-0">
-                {formatDateShort(item.timestamp)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {loadingSecurity ? (
+          <p className="text-xs text-ink-muted" role="status">Loading account activity…</p>
+        ) : securityError ? (
+          <AlertBanner tone="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{securityError}</span>
+              <button
+                type="button"
+                onClick={() => void loadSecurity()}
+                className="font-semibold underline hover:no-underline cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          </AlertBanner>
+        ) : activity.length === 0 ? (
+          <p className="text-xs text-ink-subtle">No account activity recorded yet.</p>
+        ) : (
+          <ul className="divide-y divide-border-hairline text-xs">
+            {activity.map((item) => (
+              <li key={item.id} className="py-2.5 flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-ink">{item.summary}</p>
+                  <p className="text-xs text-ink-subtle capitalize">
+                    {item.action.replace(/_/g, ' ')}
+                  </p>
+                </div>
+                <span className="text-ink-subtle tabular-nums shrink-0">
+                  {formatDateShort(item.timestamp)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );
@@ -837,19 +909,24 @@ export function AccountSettingsPage({ embedded = false }: { embedded?: boolean }
             Email change pending verification: <strong>{user.pendingEmail}</strong>
           </AlertBanner>
         )}
-        <form onSubmit={handleEmailChange} className="flex flex-col sm:flex-row gap-3 pt-1">
-          <input
-            required
-            type="email"
-            maxLength={254}
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            className="flex-1 rounded-md border border-border-control px-3 py-2 text-sm font-normal focus:border-brand-green"
-          />
+        <form onSubmit={handleEmailChange} className="flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+          <label className="flex-1 flex flex-col gap-1 text-xs font-semibold text-ink">
+            New Email Address
+            <input
+              required
+              type="email"
+              maxLength={254}
+              autoComplete="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="name@xaladhalay.so"
+              className="w-full rounded-md border border-border-control px-3 py-2 text-sm font-normal focus:border-brand-green"
+            />
+          </label>
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border-disabled cursor-pointer whitespace-nowrap"
+            className="px-4 h-10 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover disabled:bg-surface-disabled disabled:text-ink-disabled disabled:border-border-disabled cursor-pointer whitespace-nowrap"
           >
             {saving ? 'Requesting...' : 'Request Email Change'}
           </button>

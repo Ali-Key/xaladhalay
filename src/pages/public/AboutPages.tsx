@@ -69,18 +69,19 @@ export function AboutPage() {
       />
 
       {/* Sub-navigation */}
-      <div className="bg-surface border-b border-border-hairline px-4 sm:px-6 py-3">
-        <div className="max-w-7xl mx-auto flex flex-wrap gap-2">
+      <nav aria-label="About section navigation" className="bg-surface border-b border-border-hairline px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto flex items-center gap-6 overflow-x-auto">
           {tabs.map((tab) => {
             const active = section === tab.key;
             return (
               <Link
                 key={tab.to}
                 to={tab.to}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                aria-current={active ? 'page' : undefined}
+                className={`-mb-px py-3.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-brand-green text-white'
-                    : 'text-ink-subtle hover:text-ink hover:bg-surface-muted'
+                    ? 'border-brand-green text-ink font-semibold'
+                    : 'border-transparent text-ink-muted hover:text-ink hover:border-border-control'
                 }`}
               >
                 {tab.label}
@@ -88,7 +89,7 @@ export function AboutPage() {
             );
           })}
         </div>
-      </div>
+      </nav>
 
       <section className="py-14 px-4 sm:px-6 bg-bg-page">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
@@ -104,8 +105,8 @@ export function AboutPage() {
                 <p>
                   Engaging communities across Galmudug, Mogadishu, and wider Somalia, the institute connects traditional elders, youth, women, civil society, researchers, and policymakers to address local conflict dynamics and strengthen social cohesion.
                 </p>
-                <p className="text-sm bg-surface-muted border border-border-hairline rounded-md p-4 text-ink-muted">
-                  <strong>Editorial note:</strong> Specific founding dates, formal charter records, and approved institutional leadership biographies will be published here once confirmed via the Administration CMS.
+                <p className="text-sm bg-surface-muted border-l-2 border-brand-green px-4 py-3 text-ink-muted">
+                  Additional archival documentation—including formal charter records and institutional milestones—is periodically added as historical records are verified by our research desk.
                 </p>
               </>
             ) : section === 'mission-vision' ? (
@@ -140,7 +141,7 @@ export function AboutPage() {
             ) : section === 'leadership' ? (
               <div className="flex flex-col gap-5">
                 <p>
-                  Individual leadership biographies are published only upon institutional approval in the Administration CMS. Current active institutional units are listed below.
+                  Our active institutional units and approved leadership profiles are presented below.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   {teamPublished.map((member) => (

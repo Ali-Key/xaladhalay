@@ -20,7 +20,6 @@ export function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showForgotInfo, setShowForgotInfo] = useState(false);
 
   if (!authLoading && user && isAdminTier) {
     return <Navigate to="/admin" replace />;
@@ -191,20 +190,13 @@ export function AdminLoginPage() {
 
               {!needsAdminSetup && (
                 <div className="flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotInfo((p) => !p)}
-                    className="text-xs font-medium text-brand-green hover:underline cursor-pointer"
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-medium text-brand-green hover:underline"
                   >
                     Forgot password?
-                  </button>
+                  </Link>
                 </div>
-              )}
-
-              {showForgotInfo && (
-                <p className="text-xs text-ink-subtle bg-surface-muted rounded-md p-3 border border-border-hairline">
-                  Contact the institute’s Super Administrator to reset your credentials or update your password from <strong>User Management</strong>.
-                </p>
               )}
 
               <button

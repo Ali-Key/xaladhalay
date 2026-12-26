@@ -2,10 +2,11 @@ import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { PageHero } from './AboutPages';
+import { EmptyState } from '../../components/ui/InstitutionalUI';
 
 export function OurWorkPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const { db, loadingContent } = usePlatform();
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
 
   if (slug) {
     if (loadingContent && db.workAreas.length === 0) {
@@ -128,16 +129,39 @@ export function OurWorkPage() {
         description="Six interconnected areas of focus advancing sustainable peacebuilding, historical understanding, and community resilience in Somalia."
       />
       <section className="py-14 px-4 sm:px-6 bg-bg-page">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {loadingContent && db.workAreas.length === 0
-            ? Array.from({ length: 6 }).map((_, idx) => (
+        <div className="max-w-7xl mx-auto">
+          {loadingContent && db.workAreas.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
                   className="h-36 bg-surface border border-border-hairline rounded-md p-6 animate-pulse"
                   aria-hidden="true"
                 />
-              ))
-            : db.workAreas.map((area) => (
+              ))}
+            </div>
+          ) : db.workAreas.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load focus areas"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : db.workAreas.length === 0 ? (
+            <EmptyState
+              title="No focus areas published yet"
+              description="Institutional mandate pillars will appear here once published."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {db.workAreas.map((area) => (
                 <Link
                   key={area.slug}
                   to={`/our-work/${area.slug}`}
@@ -154,6 +178,8 @@ export function OurWorkPage() {
                   </span>
                 </Link>
               ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

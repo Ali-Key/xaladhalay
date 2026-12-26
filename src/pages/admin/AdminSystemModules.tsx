@@ -123,14 +123,14 @@ export function AdminMediaModule() {
             </div>
             <div className="p-3.5 flex flex-col gap-1.5">
               <p className="text-xs font-semibold text-ink truncate" title={asset.title}>{asset.title}</p>
-              <p className="text-[11px] text-ink-subtle tabular-nums truncate">
+              <p className="text-xs text-ink-subtle tabular-nums truncate">
                 {formatBytes(asset.sizeBytes)} · {asset.category}
               </p>
               <div className="pt-2 border-t border-border-hairline flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setEditing({ ...asset })}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-green hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-green hover:underline cursor-pointer"
                 >
                   <Pencil className="w-3 h-3" aria-hidden="true" /> Edit
                 </button>
@@ -138,7 +138,7 @@ export function AdminMediaModule() {
                   <button
                     type="button"
                     onClick={() => setDeletingId(asset.id)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-status-danger hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-status-danger hover:underline cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" aria-hidden="true" /> Delete
                   </button>
@@ -161,7 +161,7 @@ export function AdminMediaModule() {
             <div className="flex items-center justify-between gap-3 rounded-md bg-surface-subtle border border-border-hairline p-3">
               <div className="min-w-0">
                 <p className="font-semibold text-ink truncate">{editing.fileName}</p>
-                <p className="text-[11px] text-ink-subtle tabular-nums">
+                <p className="text-xs text-ink-subtle tabular-nums">
                   {editing.mimeType} · {formatBytes(editing.sizeBytes)}
                 </p>
               </div>
@@ -267,7 +267,8 @@ export function AdminUsersModule() {
       </form>
 
       <div className="lg:col-span-7 bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">User</th>
@@ -284,7 +285,7 @@ export function AdminUsersModule() {
                   <p className="font-semibold text-ink">
                     {u.fullName}{isSelf ? ' (You)' : ''}
                   </p>
-                  <p className="text-[11px] text-ink-subtle">{u.email}</p>
+                  <p className="text-xs text-ink-subtle">{u.email}</p>
                 </td>
                 <td className="px-4 py-3">
                   <select
@@ -488,7 +489,7 @@ export function AdminSettingsModule() {
               Upload, replace, or remove the official logo displayed across the public site, login pages, and dashboards.
             </p>
           </div>
-          <span className="text-[11px] font-medium px-2.5 py-1 rounded-sm border border-border-hairline bg-surface-subtle text-ink-muted">
+          <span className="text-xs font-medium px-2.5 py-1 rounded-sm border border-border-hairline bg-surface-subtle text-ink-muted">
             {hasStoredLogo ? 'Logo configured' : 'Monogram fallback active'}
           </span>
         </div>
@@ -505,7 +506,7 @@ export function AdminSettingsModule() {
               fallbackTextClassName="text-2xl font-bold tracking-tight"
               alt={`${db.siteSettings.shortName} Logo Preview`}
             />
-            <span className="text-[11px] text-ink-subtle">
+            <span className="text-xs text-ink-subtle">
               {stagedLogo ? 'Unsaved preview' : hasStoredLogo ? 'Active logo' : 'No logo uploaded'}
             </span>
           </div>
@@ -519,7 +520,7 @@ export function AdminSettingsModule() {
                   ? 'Current institutional emblem is stored on the server and synced globally.'
                   : 'No institutional logo is currently uploaded. A monogram emblem is shown in branding slots.'}
               </p>
-              <p className="text-[11px] text-ink-subtle mt-1">
+              <p className="text-xs text-ink-subtle mt-1">
                 Accepted formats: PNG, JPG, JPEG, WebP. Maximum file size: 2 MB.
               </p>
             </div>
@@ -770,7 +771,8 @@ export function AdminAuditLogsModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Timestamp</th>
@@ -782,12 +784,12 @@ export function AdminAuditLogsModule() {
           <tbody className="divide-y divide-border-hairline">
             {logs.map((l) => (
               <tr key={l.id}>
-                <td className="px-4 py-3 font-mono text-[11px] text-ink-muted whitespace-nowrap tabular-nums">
+                <td className="px-4 py-3 font-mono text-xs text-ink-muted whitespace-nowrap tabular-nums">
                   {formatDateShort(l.timestamp)}
                 </td>
                 <td className="px-4 py-3">
                   <p className="font-medium text-ink">{l.actorName}</p>
-                  <p className="text-[11px] text-ink-subtle capitalize">{l.actorRole.replace(/_/g, ' ')}</p>
+                  <p className="text-xs text-ink-subtle capitalize">{l.actorRole.replace(/_/g, ' ')}</p>
                 </td>
                 <td className="px-4 py-3"><StatusBadge status={l.action} /></td>
                 <td className="px-4 py-3 text-ink-muted">{l.summary}</td>

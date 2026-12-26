@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Calendar, CheckCircle2, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
+import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Mail, MapPin, Phone, X } from 'lucide-react';
 import { z } from 'zod';
 import { usePlatform } from '../../context/PlatformContext';
 import { SafeImage } from '../../components/SafeImage';
 import { formatDateShort, isSafeUrl } from '../../utils/security';
 import { PageHero } from './AboutPages';
-import { AlertBanner } from '../../components/ui/InstitutionalUI';
+import { AlertBanner, EmptyState, FormattedProse, GridSkeleton, Pagination } from '../../components/ui/InstitutionalUI';
+
+const COMMUNITY_PAGE_SIZE = 6;
 
 /* -------------------- PROGRAMS -------------------- */
 export function ProgramsPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const { db } = usePlatform();
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
   const published = db.programs.filter((p) => p.publishStatus === 'published');
 
   if (slug) {
@@ -36,12 +38,17 @@ export function ProgramsPage() {
         <section className="py-12 px-4 sm:px-6 bg-bg-page">
           <div className="max-w-4xl mx-auto flex flex-col gap-6">
             {prog.imageUrl && (
-              <div className="rounded-md overflow-hidden border border-border-hairline bg-surface">
-                <SafeImage src={prog.imageUrl} alt={prog.imageAlt ?? prog.title} className="w-full h-80 object-cover" />
+              <div className="aspect-[16/9] rounded-md overflow-hidden border border-border-hairline bg-surface">
+                <SafeImage
+                  src={prog.imageUrl}
+                  alt={prog.imageAlt ?? prog.title}
+                  sizes="(max-width: 1024px) 100vw, 896px"
+                  className="w-full h-full object-cover"
+                />
               </div>
             )}
             <div className="bg-surface border border-border-hairline rounded-md p-8 flex flex-col gap-6">
-              <p className="text-base text-ink-muted leading-relaxed">{prog.description}</p>
+              <FormattedProse text={prog.description} />
               <div>
                 <h2 className="font-headline text-xl font-semibold text-ink mb-3">Objectives</h2>
                 <ul className="flex flex-col gap-2 text-sm text-ink-muted">
@@ -79,27 +86,57 @@ export function ProgramsPage() {
         description="Structured educational workshops, heritage documentation initiatives, and community dialogue programs across Somalia."
       />
       <section className="py-12 px-4 sm:px-6 bg-bg-page">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
-          {published.map((prog) => (
-            <Link
-              key={prog.id}
-              to={`/programs/${prog.slug}`}
-              className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col"
-            >
-              {prog.imageUrl && (
-                <div className="h-56 overflow-hidden border-b border-border-hairline">
-                  <SafeImage src={prog.imageUrl} alt={prog.imageAlt ?? prog.title} className="w-full h-full object-cover" />
-                </div>
-              )}
-              <div className="p-6 flex flex-col gap-2">
-                <span className="text-xs font-semibold text-brand-green capitalize">
-                  {prog.programStatus}
-                </span>
-                <h2 className="font-title text-xl font-semibold text-ink">{prog.title}</h2>
-                <p className="text-sm text-ink-muted leading-relaxed">{prog.summary}</p>
-              </div>
-            </Link>
-          ))}
+        <div className="max-w-7xl mx-auto">
+          {loadingContent && published.length === 0 ? (
+            <GridSkeleton count={2} cols={2} heightClass="h-80" label="Loading programs" />
+          ) : published.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load programs"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : published.length === 0 ? (
+            <EmptyState
+              title="No programs published yet"
+              description="Current institutional programs and educational workshops will appear here once published."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {published.map((prog) => (
+                <Link
+                  key={prog.id}
+                  to={`/programs/${prog.slug}`}
+                  className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col"
+                >
+                  {prog.imageUrl && (
+                    <div className="aspect-[16/10] overflow-hidden border-b border-border-hairline">
+                      <SafeImage
+                        src={prog.imageUrl}
+                        alt={prog.imageAlt ?? prog.title}
+                        sizes="(max-width: 768px) 100vw, 50vw"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                  <div className="p-6 flex flex-col gap-2">
+                    <span className="text-xs font-semibold text-brand-green capitalize">
+                      {prog.programStatus}
+                    </span>
+                    <h2 className="font-title text-xl font-semibold text-ink">{prog.title}</h2>
+                    <p className="text-sm text-ink-muted leading-relaxed">{prog.summary}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>
@@ -109,8 +146,38 @@ export function ProgramsPage() {
 /* -------------------- NEWS -------------------- */
 export function NewsPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const { db } = usePlatform();
-  const published = db.newsArticles.filter((n) => n.status === 'published');
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedCategory = searchParams.get('category') || 'All';
+  const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
+  const requestedPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+  const published = useMemo(
+    () => db.newsArticles.filter((n) => n.status === 'published'),
+    [db.newsArticles]
+  );
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(published.map((n) => n.category)))],
+    [published]
+  );
+  const effectiveCategory = categories.includes(selectedCategory) ? selectedCategory : 'All';
+  const filtered = useMemo(
+    () => (effectiveCategory === 'All' ? published : published.filter((n) => n.category === effectiveCategory)),
+    [published, effectiveCategory]
+  );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / COMMUNITY_PAGE_SIZE));
+  const page = Math.min(requestedPage, totalPages);
+  const paginated = useMemo(
+    () => filtered.slice((page - 1) * COMMUNITY_PAGE_SIZE, page * COMMUNITY_PAGE_SIZE),
+    [filtered, page]
+  );
+
+  const updateNewsParams = (nextCategory: string, nextPage: number) => {
+    const next = new URLSearchParams();
+    if (nextCategory && nextCategory !== 'All') next.set('category', nextCategory);
+    if (nextPage > 1) next.set('page', String(nextPage));
+    setSearchParams(next);
+  };
 
   if (slug) {
     const article = published.find((n) => n.slug === slug);
@@ -134,13 +201,18 @@ export function NewsPage() {
         <article className="py-12 px-4 sm:px-6 bg-bg-page">
           <div className="max-w-3xl mx-auto flex flex-col gap-6">
             {article.featuredImage && (
-              <div className="rounded-md overflow-hidden border border-border-hairline bg-surface">
-                <SafeImage src={article.featuredImage} alt={article.featuredImageAlt ?? article.title} className="w-full h-80 object-cover" />
+              <div className="aspect-[16/9] rounded-md overflow-hidden border border-border-hairline bg-surface">
+                <SafeImage
+                  src={article.featuredImage}
+                  alt={article.featuredImageAlt ?? article.title}
+                  sizes="(max-width: 768px) 100vw, 768px"
+                  className="w-full h-full object-cover"
+                />
               </div>
             )}
-            <div className="bg-surface border border-border-hairline rounded-md p-8 flex flex-col gap-4 text-base text-ink-muted leading-relaxed">
-              <p className="font-medium text-ink">{article.summary}</p>
-              <p>{article.content}</p>
+            <div className="bg-surface border border-border-hairline rounded-md p-6 sm:p-8 flex flex-col gap-4">
+              <p className="text-base font-medium text-ink leading-relaxed max-w-[68ch]">{article.summary}</p>
+              <FormattedProse text={article.content} />
             </div>
             <Link to="/news" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
               Back to News & Insights
@@ -159,30 +231,93 @@ export function NewsPage() {
         description="Institutional announcements, fieldwork updates, and commentary published by Xaladhalay Institute."
       />
       <section className="py-12 px-4 sm:px-6 bg-bg-page">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {published.map((item) => (
-            <Link
-              key={item.id}
-              to={`/news/${item.slug}`}
-              className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col"
-            >
-              {item.featuredImage && (
-                <div className="h-44 overflow-hidden border-b border-border-hairline">
-                  <SafeImage src={item.featuredImage} alt={item.featuredImageAlt ?? item.title} className="w-full h-full object-cover" />
-                </div>
-              )}
-              <div className="p-6 flex flex-col gap-2">
-                <p className="text-xs text-ink-muted">
-                  <span className="font-semibold text-brand-green">{item.category}</span> ·{' '}
-                  <span className="tabular-nums">{formatDateShort(item.publicationDate)}</span>
-                </p>
-                <h2 className="font-title text-lg font-semibold text-ink leading-snug">
-                  {item.title}
-                </h2>
-                <p className="text-sm text-ink-muted leading-relaxed">{item.summary}</p>
+        <div className="max-w-7xl mx-auto flex flex-col gap-6">
+          {categories.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filter news by category">
+                {categories.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={effectiveCategory === c}
+                    onClick={() => updateNewsParams(c, 1)}
+                    className={`px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer ${
+                      effectiveCategory === c
+                        ? 'bg-brand-green text-white'
+                        : 'bg-surface border border-border-control text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
               </div>
-            </Link>
-          ))}
+              <p className="text-xs text-ink-muted tabular-nums">
+                {filtered.length} article{filtered.length === 1 ? '' : 's'}
+              </p>
+            </div>
+          )}
+
+          {loadingContent && published.length === 0 ? (
+            <GridSkeleton count={3} cols={3} heightClass="h-72" label="Loading news articles" />
+          ) : published.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load news articles"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              title="No news articles found"
+              description="Announcements, fieldwork updates, and institutional commentary for this category will appear here."
+            />
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {paginated.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={`/news/${item.slug}`}
+                    className="bg-surface border border-border-hairline rounded-md overflow-hidden hover:border-brand-green transition-colors flex flex-col"
+                  >
+                    {item.featuredImage && (
+                      <div className="aspect-[16/10] overflow-hidden border-b border-border-hairline">
+                        <SafeImage
+                          src={item.featuredImage}
+                          alt={item.featuredImageAlt ?? item.title}
+                          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="p-6 flex flex-col gap-2">
+                      <p className="text-xs text-ink-muted">
+                        <span className="font-semibold text-brand-green">{item.category}</span> ·{' '}
+                        <span className="tabular-nums">{formatDateShort(item.publicationDate)}</span>
+                      </p>
+                      <h2 className="font-title text-lg font-semibold text-ink leading-snug">
+                        {item.title}
+                      </h2>
+                      <p className="text-sm text-ink-muted leading-relaxed">{item.summary}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                onPageChange={(next) => updateNewsParams(effectiveCategory, next)}
+                ariaLabel="News pagination"
+              />
+            </>
+          )}
         </div>
       </section>
     </div>
@@ -192,8 +327,44 @@ export function NewsPage() {
 /* -------------------- EVENTS -------------------- */
 export function EventsPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const { db } = usePlatform();
-  const published = db.events.filter((e) => e.publishStatus === 'published');
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawStatus = searchParams.get('status');
+  const statusFilter: 'all' | 'upcoming' | 'past' =
+    rawStatus === 'upcoming' || rawStatus === 'past' ? rawStatus : 'all';
+  const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
+  const requestedPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+  const published = useMemo(
+    () => db.events.filter((e) => e.publishStatus === 'published'),
+    [db.events]
+  );
+
+  const isPastEvent = (ev: { eventStatus?: string; date: string }) => {
+    if (ev.eventStatus === 'past' || ev.eventStatus === 'completed') return true;
+    if (ev.eventStatus === 'upcoming') return false;
+    const parsed = Date.parse(ev.date);
+    return Number.isFinite(parsed) && parsed < Date.now();
+  };
+
+  const filtered = useMemo(() => {
+    if (statusFilter === 'all') return published;
+    return published.filter((e) => (statusFilter === 'past' ? isPastEvent(e) : !isPastEvent(e)));
+  }, [published, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / COMMUNITY_PAGE_SIZE));
+  const page = Math.min(requestedPage, totalPages);
+  const paginated = useMemo(
+    () => filtered.slice((page - 1) * COMMUNITY_PAGE_SIZE, page * COMMUNITY_PAGE_SIZE),
+    [filtered, page]
+  );
+
+  const updateEventParams = (nextStatus: 'all' | 'upcoming' | 'past', nextPage: number) => {
+    const next = new URLSearchParams();
+    if (nextStatus !== 'all') next.set('status', nextStatus);
+    if (nextPage > 1) next.set('page', String(nextPage));
+    setSearchParams(next);
+  };
 
   if (slug) {
     const ev = published.find((e) => e.slug === slug);
@@ -207,6 +378,7 @@ export function EventsPage() {
         </div>
       );
     }
+    const past = isPastEvent(ev);
     return (
       <div className="flex flex-col">
         <PageHero
@@ -215,14 +387,44 @@ export function EventsPage() {
           description={`${formatDateShort(ev.date)} · ${ev.time} · ${ev.venue}`}
         />
         <section className="py-12 px-4 sm:px-6 bg-bg-page">
-          <div className="max-w-4xl mx-auto bg-surface border border-border-hairline rounded-md p-8 flex flex-col gap-5">
-            <p className="text-base text-ink-muted leading-relaxed">{ev.description}</p>
-            <div className="bg-surface-muted border border-border-hairline rounded-md p-4 text-sm text-ink">
-              <strong>Participation:</strong> {ev.registrationInfo}
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
+            <div className="lg:col-span-8 flex flex-col gap-6">
+              <div className="bg-surface border border-border-hairline rounded-md p-6 sm:p-8 flex flex-col gap-5">
+                <h2 className="font-headline text-2xl font-semibold text-ink">About This Event</h2>
+                <FormattedProse text={ev.description} />
+                <div className="bg-surface-muted border border-border-hairline rounded-md p-4 text-sm text-ink">
+                  <strong>Participation:</strong> {ev.registrationInfo}
+                </div>
+              </div>
+              <Link to="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
+                Back to Events
+              </Link>
             </div>
-            <Link to="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
-              Back to Events
-            </Link>
+            <aside className="lg:col-span-4 flex flex-col gap-5">
+              <div className="bg-surface border border-border-hairline rounded-md p-6 flex flex-col gap-3 text-sm">
+                <h3 className="font-headline text-lg font-semibold text-ink border-b border-border-hairline pb-2">
+                  Event Details
+                </h3>
+                <dl className="flex flex-col gap-3">
+                  <div>
+                    <dt className="text-xs text-ink-muted">Status</dt>
+                    <dd className="font-semibold text-ink capitalize">{past ? 'Past' : 'Upcoming'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-muted">Date</dt>
+                    <dd className="tabular-nums text-ink">{formatDateShort(ev.date)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-muted">Time</dt>
+                    <dd className="text-ink">{ev.time}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-muted">Venue</dt>
+                    <dd className="text-ink">{ev.venue}</dd>
+                  </div>
+                </dl>
+              </div>
+            </aside>
           </div>
         </section>
       </div>
@@ -237,25 +439,89 @@ export function EventsPage() {
         description="Public roundtables, workshops, and academic forums convened by Xaladhalay Institute."
       />
       <section className="py-12 px-4 sm:px-6 bg-bg-page">
-        <div className="max-w-5xl mx-auto flex flex-col gap-5">
-          {published.map((ev) => (
-            <Link
-              key={ev.id}
-              to={`/events/${ev.slug}`}
-              className="bg-surface border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
-            >
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-brand-green">
-                <Calendar className="w-4 h-4" />
-                <span className="tabular-nums">{formatDateShort(ev.date)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-ink-muted font-normal">{ev.time}</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-ink-muted font-normal">{ev.venue}</span>
+        <div className="max-w-5xl mx-auto flex flex-col gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter events by schedule">
+              {([
+                ['all', 'All Events'],
+                ['upcoming', 'Upcoming'],
+                ['past', 'Past'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={statusFilter === key}
+                  onClick={() => updateEventParams(key, 1)}
+                  className={`px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer ${
+                    statusFilter === key
+                      ? 'bg-brand-green text-white'
+                      : 'bg-surface border border-border-control text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-ink-muted tabular-nums">
+              {filtered.length} event{filtered.length === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          {loadingContent && published.length === 0 ? (
+            <GridSkeleton count={2} cols={2} heightClass="h-44" label="Loading events" />
+          ) : published.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load events"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              title="No matching events found"
+              description={
+                statusFilter === 'upcoming'
+                  ? 'No upcoming events are currently scheduled. Check back soon or browse past events.'
+                  : 'Events matching this filter will appear here.'
+              }
+            />
+          ) : (
+            <>
+              <div className="flex flex-col gap-5">
+                {paginated.map((ev) => (
+                  <Link
+                    key={ev.id}
+                    to={`/events/${ev.slug}`}
+                    className="bg-surface border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-brand-green">
+                      <Calendar className="w-4 h-4" aria-hidden="true" />
+                      <span className="tabular-nums">{formatDateShort(ev.date)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-ink-muted font-normal">{ev.time}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-ink-muted font-normal">{ev.venue}</span>
+                    </div>
+                    <h2 className="font-title text-xl font-semibold text-ink">{ev.title}</h2>
+                    <p className="text-sm text-ink-muted leading-relaxed line-clamp-2">{ev.description}</p>
+                  </Link>
+                ))}
               </div>
-              <h2 className="font-title text-xl font-semibold text-ink">{ev.title}</h2>
-              <p className="text-sm text-ink-muted leading-relaxed">{ev.description}</p>
-            </Link>
-          ))}
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                onPageChange={(next) => updateEventParams(statusFilter, next)}
+                ariaLabel="Events pagination"
+              />
+            </>
+          )}
         </div>
       </section>
     </div>
@@ -264,24 +530,104 @@ export function EventsPage() {
 
 /* -------------------- GALLERY -------------------- */
 export function GalleryPage() {
-  const { db } = usePlatform();
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
   const [cat, setCat] = useState('All');
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const lastOpenedIdxRef = useRef<number | null>(null);
+
   const items = db.galleryItems
     .filter((g) => g.status === 'published')
     .sort((a, b) => a.sortOrder - b.sortOrder);
   const categories = ['All', ...Array.from(new Set(items.map((i) => i.category)))];
   const filtered = cat === 'All' ? items : items.filter((i) => i.category === cat);
 
+  const activeItem = lightboxIdx !== null ? filtered[lightboxIdx] ?? null : null;
+
+  const openLightbox = (idx: number) => {
+    lastOpenedIdxRef.current = idx;
+    setLightboxIdx(idx);
+  };
+
+  const closeLightbox = () => {
+    const returnIdx = lastOpenedIdxRef.current;
+    setLightboxIdx(null);
+    requestAnimationFrame(() => {
+      if (returnIdx !== null) {
+        triggerRefs.current[returnIdx]?.focus();
+      }
+    });
+  };
+
+  const goPrev = () => {
+    setLightboxIdx((curr) =>
+      curr === null || filtered.length === 0 ? curr : (curr - 1 + filtered.length) % filtered.length
+    );
+  };
+
+  const goNext = () => {
+    setLightboxIdx((curr) =>
+      curr === null || filtered.length === 0 ? curr : (curr + 1) % filtered.length
+    );
+  };
+
+  useEffect(() => {
+    if (lightboxIdx === null) return;
+    closeBtnRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeLightbox();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goPrev();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goNext();
+      } else if (e.key === 'Tab' && modalRef.current) {
+        const focusable = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxIdx, filtered.length]);
+
+  useEffect(() => {
+    setLightboxIdx(null);
+  }, [cat]);
+
   return (
     <div className="flex flex-col">
       <PageHero
         breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Gallery' }]}
         title="Institutional Gallery"
-        description="Illustrative institutional photography from dialogues, archival studies, and educational seminars."
+        description="Photographs documenting community dialogues, archival research, workshops, and academic forums."
       />
       <section className="py-10 px-4 sm:px-6 bg-bg-page">
         <div className="max-w-7xl mx-auto flex flex-col gap-6">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter gallery by category">
             {categories.map((c) => (
               <button
                 key={c}
@@ -298,30 +644,142 @@ export function GalleryPage() {
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((item) => (
-              <figure
-                key={item.id}
-                className="bg-surface border border-border-hairline rounded-md overflow-hidden"
-              >
-                <div className="h-56 overflow-hidden">
-                  <SafeImage
-                    src={item.url}
-                    alt={item.altText}
-                    className="w-full h-full object-cover"
-                    fallbackTitle={item.title}
-                  />
-                </div>
-                <figcaption className="p-4 flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-brand-green">{item.category}</span>
-                  <span className="font-title text-base font-semibold text-ink">{item.title}</span>
-                  <span className="text-xs text-ink-muted">{item.caption}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
+          {loadingContent && items.length === 0 ? (
+            <GridSkeleton count={3} cols={3} heightClass="h-72" label="Loading gallery items" />
+          ) : items.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load gallery photographs"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              title="No gallery photographs found"
+              description="Published photographs for this category will appear here."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filtered.map((item, idx) => (
+                <figure
+                  key={item.id}
+                  className="bg-surface border border-border-hairline rounded-md overflow-hidden flex flex-col"
+                >
+                  <button
+                    ref={(el) => {
+                      triggerRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onClick={() => openLightbox(idx)}
+                    aria-label={`View larger image: ${item.title}`}
+                    className="group relative aspect-[16/10] w-full overflow-hidden bg-surface-muted cursor-pointer text-left focus-visible:outline-offset-[-2px]"
+                  >
+                    <SafeImage
+                      src={item.url}
+                      alt={item.altText}
+                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      fallbackTitle={item.title}
+                    />
+                  </button>
+                  <figcaption className="p-4 flex flex-col gap-1">
+                    <span className="text-xs font-semibold text-brand-green">{item.category}</span>
+                    <span className="font-title text-base font-semibold text-ink">{item.title}</span>
+                    <span className="text-xs text-ink-muted leading-relaxed">{item.caption}</span>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
         </div>
       </section>
+
+      {activeItem && lightboxIdx !== null && (
+        <div
+          ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gallery-lightbox-title"
+          aria-describedby="gallery-lightbox-caption"
+          className="fixed inset-0 z-50 bg-ink/85 flex items-center justify-center p-4 sm:p-6"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeLightbox();
+          }}
+        >
+          <div className="bg-surface rounded-md border border-border-hairline max-w-4xl w-full overflow-hidden shadow-xl flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between gap-4 px-4 sm:px-5 py-3 border-b border-border-hairline">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-brand-green">{activeItem.category}</p>
+                <h2
+                  id="gallery-lightbox-title"
+                  className="font-title text-base sm:text-lg font-semibold text-ink truncate"
+                >
+                  {activeItem.title}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs text-ink-muted tabular-nums">
+                  {lightboxIdx + 1} / {filtered.length}
+                </span>
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  onClick={closeLightbox}
+                  aria-label="Close image viewer"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-md border border-border-control text-ink hover:bg-surface-muted cursor-pointer"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative bg-ink flex items-center justify-center overflow-hidden min-h-[240px] max-h-[65vh]">
+              <SafeImage
+                src={activeItem.url}
+                alt={activeItem.altText}
+                sizes="100vw"
+                eager
+                className="w-full max-h-[65vh] object-contain"
+                fallbackTitle={activeItem.title}
+              />
+              {filtered.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Previous photograph"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface/90 text-ink border border-border-hairline hover:bg-surface cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Next photograph"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface/90 text-ink border border-border-hairline hover:bg-surface cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <p
+              id="gallery-lightbox-caption"
+              className="px-4 sm:px-5 py-3 text-sm text-ink-muted border-t border-border-hairline"
+            >
+              {activeItem.caption}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -329,7 +787,7 @@ export function GalleryPage() {
 /* -------------------- TEAM -------------------- */
 export function TeamPage() {
   const { slug } = useParams<{ slug?: string }>();
-  const { db } = usePlatform();
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
   const members = db.teamMembers
     .filter((t) => t.status === 'published')
     .sort((a, b) => a.displayOrder - b.displayOrder);
@@ -354,12 +812,33 @@ export function TeamPage() {
           description={member.position}
         />
         <section className="py-12 px-4 sm:px-6 bg-bg-page">
-          <div className="max-w-3xl mx-auto bg-surface border border-border-hairline rounded-md p-8 flex flex-col gap-4">
-            <p className="text-xs font-semibold text-brand-green">{member.unit}</p>
-            <p className="text-base text-ink-muted leading-relaxed">{member.biography}</p>
-            <Link to="/team" className="text-sm font-semibold text-brand-green hover:underline pt-2">
-              Back to Team
-            </Link>
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
+            <div className="lg:col-span-8 flex flex-col gap-6">
+              <div className="bg-surface border border-border-hairline rounded-md p-6 sm:p-8 flex flex-col gap-4">
+                <h2 className="font-headline text-2xl font-semibold text-ink">Biography</h2>
+                <FormattedProse text={member.biography} />
+              </div>
+              <Link to="/team" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-green hover:underline w-fit">
+                Back to Team
+              </Link>
+            </div>
+            <aside className="lg:col-span-4 flex flex-col gap-5">
+              <div className="bg-surface border border-border-hairline rounded-md p-6 flex flex-col gap-3 text-sm">
+                <h3 className="font-headline text-lg font-semibold text-ink border-b border-border-hairline pb-2">
+                  Profile Details
+                </h3>
+                <dl className="flex flex-col gap-3">
+                  <div>
+                    <dt className="text-xs text-ink-muted">Position</dt>
+                    <dd className="font-semibold text-ink">{member.position}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-muted">Unit</dt>
+                    <dd className="text-ink">{member.unit}</dd>
+                  </div>
+                </dl>
+              </div>
+            </aside>
           </div>
         </section>
       </div>
@@ -371,22 +850,47 @@ export function TeamPage() {
       <PageHero
         breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Our Team' }]}
         title="Our Team & Institutional Units"
-        description="Only formally approved staff profiles are displayed publicly. Individual biographies can be published through the Administration CMS."
+        description="Meet the scholars, facilitators, and institutional units advancing peace studies and reconciliation."
       />
       <section className="py-12 px-4 sm:px-6 bg-bg-page">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {members.map((m) => (
-            <Link
-              key={m.id}
-              to={`/team/${m.slug}`}
-              className="bg-surface border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
-            >
-              <p className="text-xs font-semibold text-brand-green">{m.unit}</p>
-              <h2 className="font-title text-lg font-semibold text-ink">{m.name}</h2>
-              <p className="text-xs text-ink-muted">{m.position}</p>
-              <p className="text-sm text-ink-muted leading-relaxed mt-1">{m.biography}</p>
-            </Link>
-          ))}
+        <div className="max-w-7xl mx-auto">
+          {loadingContent && members.length === 0 ? (
+            <GridSkeleton count={3} cols={3} heightClass="h-48" label="Loading team members" />
+          ) : members.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load team profiles"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : members.length === 0 ? (
+            <EmptyState
+              title="No team profiles published yet"
+              description="Approved leadership and research unit profiles will appear here."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {members.map((m) => (
+                <Link
+                  key={m.id}
+                  to={`/team/${m.slug}`}
+                  className="bg-surface border border-border-hairline rounded-md p-6 hover:border-brand-green transition-colors flex flex-col gap-2"
+                >
+                  <p className="text-xs font-semibold text-brand-green">{m.unit}</p>
+                  <h2 className="font-title text-lg font-semibold text-ink">{m.name}</h2>
+                  <p className="text-xs text-ink-muted">{m.position}</p>
+                  <p className="text-sm text-ink-muted leading-relaxed mt-1">{m.biography}</p>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>
@@ -423,6 +927,9 @@ export function ContactPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const contactTabRef = useRef<HTMLButtonElement>(null);
+  const partnershipTabRef = useRef<HTMLButtonElement>(null);
 
   const [contactForm, setContactForm] = useState({
     senderName: '',
@@ -438,36 +945,85 @@ export function ContactPage() {
     message: '',
   });
 
-  const handleContact = (e: React.FormEvent) => {
+  const selectMode = (next: 'contact' | 'partnership', focusTab = false) => {
+    setParams(next === 'partnership' ? { mode: 'partnership' } : {});
+    setSent(false);
+    setError(null);
+    if (focusTab) {
+      requestAnimationFrame(() => {
+        if (next === 'contact') contactTabRef.current?.focus();
+        else partnershipTabRef.current?.focus();
+      });
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      selectMode(mode === 'contact' ? 'partnership' : 'contact', true);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      selectMode('contact', true);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      selectMode('partnership', true);
+    }
+  };
+
+  const handleContact = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const res = contactSchema.safeParse(contactForm);
     if (!res.success) {
       setError(res.error.issues[0]?.message ?? 'Invalid input.');
+      setSent(false);
       return;
     }
     setError(null);
-    submitContactMessage(res.data);
-    setContactForm({ senderName: '', email: '', subject: '', message: '' });
-    setSent(true);
+    setSent(false);
+    setSubmitting(true);
+    try {
+      const outcome = await submitContactMessage(res.data);
+      if (outcome.ok) {
+        setContactForm({ senderName: '', email: '', subject: '', message: '' });
+        setSent(true);
+      } else {
+        setError(outcome.error ?? 'Unable to send your message right now. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleInquiry = (e: React.FormEvent) => {
+  const handleInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const res = inquirySchema.safeParse(inquiryForm);
     if (!res.success) {
       setError(res.error.issues[0]?.message ?? 'Invalid input.');
+      setSent(false);
       return;
     }
     setError(null);
-    submitPartnershipInquiry(res.data);
-    setInquiryForm({
-      organization: '',
-      contactPerson: '',
-      email: '',
-      inquiryType: 'Academic Partnership',
-      message: '',
-    });
-    setSent(true);
+    setSent(false);
+    setSubmitting(true);
+    try {
+      const outcome = await submitPartnershipInquiry(res.data);
+      if (outcome.ok) {
+        setInquiryForm({
+          organization: '',
+          contactPerson: '',
+          email: '',
+          inquiryType: 'Academic Partnership',
+          message: '',
+        });
+        setSent(true);
+      } else {
+        setError(outcome.error ?? 'Unable to submit your partnership inquiry right now. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -483,38 +1039,39 @@ export function ContactPage() {
             <div
               role="tablist"
               aria-label="Inquiry type"
-              className="flex flex-wrap gap-2 border-b border-border-hairline pb-4"
+              onKeyDown={handleTabKeyDown}
+              className="flex flex-wrap gap-6 border-b border-border-hairline"
             >
               <button
+                ref={contactTabRef}
+                id="tab-contact"
                 type="button"
                 role="tab"
                 aria-selected={mode === 'contact'}
-                onClick={() => {
-                  setParams({});
-                  setSent(false);
-                  setError(null);
-                }}
-                className={`px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
+                aria-controls="panel-contact"
+                tabIndex={mode === 'contact' ? 0 : -1}
+                onClick={() => selectMode('contact')}
+                className={`-mb-px pb-3 pt-1 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   mode === 'contact'
-                    ? 'bg-brand-green text-white'
-                    : 'bg-surface-muted text-ink-subtle hover:text-ink'
+                    ? 'border-brand-green text-ink'
+                    : 'border-transparent text-ink-muted hover:text-ink hover:border-border-control'
                 }`}
               >
                 General Message
               </button>
               <button
+                ref={partnershipTabRef}
+                id="tab-partnership"
                 type="button"
                 role="tab"
                 aria-selected={mode === 'partnership'}
-                onClick={() => {
-                  setParams({ mode: 'partnership' });
-                  setSent(false);
-                  setError(null);
-                }}
-                className={`px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
+                aria-controls="panel-partnership"
+                tabIndex={mode === 'partnership' ? 0 : -1}
+                onClick={() => selectMode('partnership')}
+                className={`-mb-px pb-3 pt-1 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   mode === 'partnership'
-                    ? 'bg-brand-green text-white'
-                    : 'bg-surface-muted text-ink-subtle hover:text-ink'
+                    ? 'border-brand-green text-ink'
+                    : 'border-transparent text-ink-muted hover:text-ink hover:border-border-control'
                 }`}
               >
                 Partnership Inquiry
@@ -530,126 +1087,135 @@ export function ContactPage() {
             {error && <AlertBanner tone="danger">{error}</AlertBanner>}
 
             {mode === 'contact' ? (
-              <form noValidate onSubmit={handleContact} className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div role="tabpanel" id="panel-contact" aria-labelledby="tab-contact">
+                <form noValidate onSubmit={handleContact} className="flex flex-col gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Full Name
+                      <input
+                        required
+                        autoComplete="name"
+                        value={contactForm.senderName}
+                        onChange={(e) => setContactForm({ ...contactForm, senderName: e.target.value })}
+                        className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Email
+                      <input
+                        required
+                        type="email"
+                        autoComplete="email"
+                        value={contactForm.email}
+                        onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                        className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                  </div>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Full Name
+                    Subject
                     <input
                       required
-                      autoComplete="name"
-                      value={contactForm.senderName}
-                      onChange={(e) => setContactForm({ ...contactForm, senderName: e.target.value })}
-                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
+                      value={contactForm.subject}
+                      onChange={(e) => setContactForm({ ...contactForm, subject: e.target.value })}
+                      className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Email
-                    <input
+                    Message
+                    <textarea
                       required
-                      type="email"
-                      value={contactForm.email}
-                      onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
+                      rows={5}
+                      value={contactForm.message}
+                      onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
+                      className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
                     />
                   </label>
-                </div>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                  Subject
-                  <input
-                    required
-                    value={contactForm.subject}
-                    onChange={(e) => setContactForm({ ...contactForm, subject: e.target.value })}
-                    className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                  Message
-                  <textarea
-                    required
-                    rows={5}
-                    value={contactForm.message}
-                    onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
-                    className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover w-fit cursor-pointer"
-                >
-                  Send Message
-                </button>
-              </form>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover disabled:opacity-60 disabled:cursor-not-allowed w-fit cursor-pointer"
+                  >
+                    {submitting ? 'Sending…' : 'Send Message'}
+                  </button>
+                </form>
+              </div>
             ) : (
-              <form noValidate onSubmit={handleInquiry} className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div role="tabpanel" id="panel-partnership" aria-labelledby="tab-partnership">
+                <form noValidate onSubmit={handleInquiry} className="flex flex-col gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Organization
+                      <input
+                        required
+                        autoComplete="organization"
+                        value={inquiryForm.organization}
+                        onChange={(e) => setInquiryForm({ ...inquiryForm, organization: e.target.value })}
+                        className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Contact Person
+                      <input
+                        required
+                        autoComplete="name"
+                        value={inquiryForm.contactPerson}
+                        onChange={(e) => setInquiryForm({ ...inquiryForm, contactPerson: e.target.value })}
+                        className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Email
+                      <input
+                        required
+                        type="email"
+                        autoComplete="email"
+                        value={inquiryForm.email}
+                        onChange={(e) => setInquiryForm({ ...inquiryForm, email: e.target.value })}
+                        className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
+                      Inquiry Type
+                      <select
+                        value={inquiryForm.inquiryType}
+                        onChange={(e) =>
+                          setInquiryForm({
+                            ...inquiryForm,
+                            inquiryType: e.target.value as typeof inquiryForm.inquiryType,
+                          })
+                        }
+                        className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal bg-surface"
+                      >
+                        <option>Academic Partnership</option>
+                        <option>Policy Collaboration</option>
+                        <option>Community Dialogue</option>
+                        <option>Research Grant</option>
+                        <option>Media & Press</option>
+                      </select>
+                    </label>
+                  </div>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Organization
-                    <input
+                    Proposal Details
+                    <textarea
                       required
-                      autoComplete="organization"
-                      value={inquiryForm.organization}
-                      onChange={(e) => setInquiryForm({ ...inquiryForm, organization: e.target.value })}
-                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
+                      rows={5}
+                      value={inquiryForm.message}
+                      onChange={(e) => setInquiryForm({ ...inquiryForm, message: e.target.value })}
+                      className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal"
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Contact Person
-                    <input
-                      required
-                      value={inquiryForm.contactPerson}
-                      onChange={(e) => setInquiryForm({ ...inquiryForm, contactPerson: e.target.value })}
-                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
-                    />
-                  </label>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Email
-                    <input
-                      required
-                      type="email"
-                      value={inquiryForm.email}
-                      onChange={(e) => setInquiryForm({ ...inquiryForm, email: e.target.value })}
-                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                    Inquiry Type
-                    <select
-                      value={inquiryForm.inquiryType}
-                      onChange={(e) =>
-                        setInquiryForm({
-                          ...inquiryForm,
-                          inquiryType: e.target.value as typeof inquiryForm.inquiryType,
-                        })
-                      }
-                      className="rounded-md border border-border-control px-3 py-2 text-sm font-normal bg-surface"
-                    >
-                      <option>Academic Partnership</option>
-                      <option>Policy Collaboration</option>
-                      <option>Community Dialogue</option>
-                      <option>Research Grant</option>
-                      <option>Media & Press</option>
-                    </select>
-                  </label>
-                </div>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-ink">
-                  Proposal Details
-                  <textarea
-                    required
-                    rows={5}
-                    value={inquiryForm.message}
-                    onChange={(e) => setInquiryForm({ ...inquiryForm, message: e.target.value })}
-                    className="rounded-md border border-border-control px-3 py-2 text-sm font-normal"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover w-fit cursor-pointer"
-                >
-                  Submit Partnership Inquiry
-                </button>
-              </form>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-6 py-2.5 rounded-md bg-brand-green text-white text-sm font-semibold hover:bg-brand-green-hover disabled:opacity-60 disabled:cursor-not-allowed w-fit cursor-pointer"
+                  >
+                    {submitting ? 'Submitting…' : 'Submit Partnership Inquiry'}
+                  </button>
+                </form>
+              </div>
             )}
           </div>
 

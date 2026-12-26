@@ -12,6 +12,7 @@ import type {
   FaqItem,
   GalleryItem,
   MediaAsset,
+  NavigationItem,
   NewsArticle,
   PageRecord,
   PartnershipInquiry,
@@ -107,10 +108,12 @@ interface PlatformContextValue {
   logout: () => void;
 
   // Public submissions (persisted in SQLite)
-  submitContactMessage: (msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>) => void;
+  submitContactMessage: (
+    msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>
+  ) => Promise<{ ok: boolean; error?: string }>;
   submitPartnershipInquiry: (
     inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>
-  ) => void;
+  ) => Promise<{ ok: boolean; error?: string }>;
 
   // Centralized CMS mutations (RBAC + Server-Validated + Audit Logged)
   upsertPage: (page: PageRecord) => boolean;
@@ -138,8 +141,14 @@ interface PlatformContextValue {
   deleteTeamMember: (id: string) => boolean;
 
   upsertWorkArea: (item: WorkAreaInfo) => boolean;
+  deleteWorkArea: (slug: string) => boolean;
+  upsertNavigationItem: (item: NavigationItem) => boolean;
+  deleteNavigationItem: (id: string) => boolean;
   upsertFaq: (item: FaqItem) => boolean;
   deleteFaq: (id: string) => boolean;
+  markNotificationRead: (id: string) => boolean;
+  markAllNotificationsRead: () => boolean;
+  deleteNotification: (id: string) => boolean;
 
   addMediaAsset: (asset: MediaAsset) => boolean;
   updateMediaAsset: (asset: MediaAsset) => boolean;
@@ -337,60 +346,64 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   /* ==================== PUBLIC SUBMISSIONS ==================== */
 
   const submitContactMessage = useCallback(
-    (msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>) => {
-      void (async () => {
-        const res = await apiRequest<{ ok: boolean; message?: ContactMessage }>('/api/public/contact', {
-          method: 'POST',
-          body: {
-            senderName: String(msg.senderName ?? '').trim().slice(0, 120),
-            email: String(msg.email ?? '').trim().toLowerCase().slice(0, 254),
-            subject: String(msg.subject ?? '').trim().slice(0, 200),
-            message: String(msg.message ?? '').trim().slice(0, 5000),
-          },
-        });
-        if (!res.ok || !res.data?.message) {
-          notify('Submission failed', res.error ?? 'Could not save your message.', 'error');
-          return;
-        }
-        const saved = res.data.message;
-        if (auth.isAdminTier && can('manage_inquiries')) {
-          setDb((prev) => ({
-            ...prev,
-            contactMessages: [saved, ...prev.contactMessages],
-          }));
-        }
-        notify('Message sent', 'Thank you for contacting Xaladhalay Institute.');
-      })();
+    async (
+      msg: Omit<ContactMessage, 'id' | 'read' | 'archived' | 'submittedAt'>
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const res = await apiRequest<{ ok: boolean; message?: ContactMessage }>('/api/public/contact', {
+        method: 'POST',
+        body: {
+          senderName: String(msg.senderName ?? '').trim().slice(0, 120),
+          email: String(msg.email ?? '').trim().toLowerCase().slice(0, 254),
+          subject: String(msg.subject ?? '').trim().slice(0, 200),
+          message: String(msg.message ?? '').trim().slice(0, 5000),
+        },
+      });
+      if (!res.ok || !res.data?.message) {
+        const errMsg = res.error ?? 'Could not save your message. Please try again.';
+        notify('Submission failed', errMsg, 'error');
+        return { ok: false, error: errMsg };
+      }
+      const saved = res.data.message;
+      if (auth.isAdminTier && can('manage_inquiries')) {
+        setDb((prev) => ({
+          ...prev,
+          contactMessages: [saved, ...prev.contactMessages],
+        }));
+      }
+      notify('Message sent', 'Thank you for contacting Xaladhalay Institute.');
+      return { ok: true };
     },
     [auth.isAdminTier, can, notify]
   );
 
   const submitPartnershipInquiry = useCallback(
-    (inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>) => {
-      void (async () => {
-        const res = await apiRequest<{ ok: boolean; inquiry?: PartnershipInquiry }>('/api/public/inquiries', {
-          method: 'POST',
-          body: {
-            organization: String(inq.organization ?? '').trim().slice(0, 160),
-            contactPerson: String(inq.contactPerson ?? '').trim().slice(0, 120),
-            email: String(inq.email ?? '').trim().toLowerCase().slice(0, 254),
-            inquiryType: inq.inquiryType,
-            message: String(inq.message ?? '').trim().slice(0, 5000),
-          },
-        });
-        if (!res.ok || !res.data?.inquiry) {
-          notify('Submission failed', res.error ?? 'Could not submit inquiry.', 'error');
-          return;
-        }
-        const saved = res.data.inquiry;
-        if (auth.isAdminTier && can('manage_inquiries')) {
-          setDb((prev) => ({
-            ...prev,
-            partnershipInquiries: [saved, ...prev.partnershipInquiries],
-          }));
-        }
-        notify('Inquiry submitted', 'Your partnership proposal has been recorded.');
-      })();
+    async (
+      inq: Omit<PartnershipInquiry, 'id' | 'submittedAt' | 'status' | 'internalNotes'>
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const res = await apiRequest<{ ok: boolean; inquiry?: PartnershipInquiry }>('/api/public/inquiries', {
+        method: 'POST',
+        body: {
+          organization: String(inq.organization ?? '').trim().slice(0, 160),
+          contactPerson: String(inq.contactPerson ?? '').trim().slice(0, 120),
+          email: String(inq.email ?? '').trim().toLowerCase().slice(0, 254),
+          inquiryType: inq.inquiryType,
+          message: String(inq.message ?? '').trim().slice(0, 5000),
+        },
+      });
+      if (!res.ok || !res.data?.inquiry) {
+        const errMsg = res.error ?? 'Could not submit inquiry. Please try again.';
+        notify('Submission failed', errMsg, 'error');
+        return { ok: false, error: errMsg };
+      }
+      const saved = res.data.inquiry;
+      if (auth.isAdminTier && can('manage_inquiries')) {
+        setDb((prev) => ({
+          ...prev,
+          partnershipInquiries: [saved, ...prev.partnershipInquiries],
+        }));
+      }
+      notify('Inquiry submitted', 'Your partnership proposal has been recorded.');
+      return { ok: true };
     },
     [auth.isAdminTier, can, notify]
   );
@@ -824,6 +837,71 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [guardPermission, notify]
   );
 
+  const deleteWorkArea = useCallback(
+    (slug: string) => {
+      if (!guardPermission('delete_content', 'delete focus areas')) return false;
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/work-areas/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({ ...prev, workAreas: prev.workAreas.filter((w) => w.slug !== slug) }));
+        notify('Focus area deleted', undefined, 'info');
+      })();
+      return true;
+    },
+    [guardPermission, notify]
+  );
+
+  const upsertNavigationItem = useCallback(
+    (item: NavigationItem) => {
+      if (!guardPermission('manage_settings', 'manage navigation menus')) return false;
+      void (async () => {
+        const res = await apiRequest<{ record: NavigationItem }>(
+          `/api/admin/content/navigation/${encodeURIComponent(item.id)}`,
+          { method: 'PUT', body: item }
+        );
+        if (!res.ok || !res.data?.record) {
+          notify('Save failed', res.error ?? 'Could not save navigation item.', 'error');
+          return;
+        }
+        const record = res.data.record;
+        setDb((prev) => {
+          const exists = prev.navigation.some((n) => n.id === record.id);
+          const next = exists
+            ? prev.navigation.map((n) => (n.id === record.id ? record : n))
+            : [...prev.navigation, record];
+          next.sort((a, b) => a.menuLocation.localeCompare(b.menuLocation) || a.sortOrder - b.sortOrder);
+          return { ...prev, navigation: next };
+        });
+        notify('Navigation item saved', `"${record.label}" updated.`);
+      })();
+      return true;
+    },
+    [guardPermission, notify]
+  );
+
+  const deleteNavigationItem = useCallback(
+    (id: string) => {
+      if (!guardPermission('manage_settings', 'delete navigation items')) return false;
+      void (async () => {
+        const res = await apiRequest(`/api/admin/content/navigation/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({
+          ...prev,
+          navigation: prev.navigation.filter((n) => n.id !== id && n.parentId !== id),
+        }));
+        notify('Navigation item deleted', undefined, 'info');
+      })();
+      return true;
+    },
+    [guardPermission, notify]
+  );
+
   const upsertFaq = useCallback(
     (item: FaqItem) => {
       if (!guardPermission('manage_content', 'manage FAQs')) return false;
@@ -862,6 +940,63 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         }
         setDb((prev) => ({ ...prev, faqs: prev.faqs.filter((f) => f.id !== id) }));
         notify('FAQ deleted', undefined, 'info');
+      })();
+      return true;
+    },
+    [guardPermission, notify]
+  );
+
+  const markNotificationRead = useCallback(
+    (id: string) => {
+      void (async () => {
+        const res = await apiRequest(`/api/admin/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+        if (!res.ok) {
+          notify('Update failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({
+          ...prev,
+          notifications: prev.notifications.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+        }));
+      })();
+      return true;
+    },
+    [notify]
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    void (async () => {
+      const res = await apiRequest<{ ok: boolean; updatedCount?: number }>(
+        '/api/admin/notifications/read-all',
+        { method: 'PATCH' }
+      );
+      if (!res.ok) {
+        notify('Update failed', res.error, 'error');
+        return;
+      }
+      setDb((prev) => ({
+        ...prev,
+        notifications: prev.notifications.map((n) => ({ ...n, isRead: true })),
+      }));
+      notify('Notifications cleared', 'All alerts marked as read.');
+    })();
+    return true;
+  }, [notify]);
+
+  const deleteNotification = useCallback(
+    (id: string) => {
+      if (!guardPermission('manage_settings', 'delete notifications')) return false;
+      void (async () => {
+        const res = await apiRequest(`/api/admin/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) {
+          notify('Delete failed', res.error, 'error');
+          return;
+        }
+        setDb((prev) => ({
+          ...prev,
+          notifications: prev.notifications.filter((n) => n.id !== id),
+        }));
+        notify('Notification deleted', undefined, 'info');
       })();
       return true;
     },
@@ -1253,8 +1388,14 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       upsertTeamMember,
       deleteTeamMember,
       upsertWorkArea,
+      deleteWorkArea,
+      upsertNavigationItem,
+      deleteNavigationItem,
       upsertFaq,
       deleteFaq,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
       addMediaAsset,
       updateMediaAsset,
       deleteMediaAsset,
@@ -1304,8 +1445,14 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       upsertTeamMember,
       deleteTeamMember,
       upsertWorkArea,
+      deleteWorkArea,
+      upsertNavigationItem,
+      deleteNavigationItem,
       upsertFaq,
       deleteFaq,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
       addMediaAsset,
       updateMediaAsset,
       deleteMediaAsset,

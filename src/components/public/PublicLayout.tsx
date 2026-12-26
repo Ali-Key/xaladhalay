@@ -245,7 +245,7 @@ export function PublicLayout() {
       </a>
       {/* Top Institutional Utility Bar */}
       <BrandAccentBar />
-      <div className="bg-surface-muted text-ink-subtle border-b border-border-hairline py-2 px-4 sm:px-6 text-xs">
+      <div className="bg-surface-muted text-ink-subtle border-b border-border-hairline py-1.5 px-4 sm:px-6 text-xs">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -311,7 +311,7 @@ export function PublicLayout() {
       {/* Main Sticky Header */}
       <header
         ref={navRef}
-        className="sticky top-0 z-40 bg-surface/95 backdrop-blur-xs border-b border-border-hairline"
+        className="sticky top-0 z-40 bg-surface border-b border-border-hairline"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink group">
@@ -323,7 +323,7 @@ export function PublicLayout() {
               <span className="font-headline text-sm sm:text-base font-bold text-ink group-hover:text-brand-green transition-colors truncate">
                 {s.shortName}
               </span>
-              <span className="hidden min-[380px]:block text-[11px] font-medium text-ink-muted truncate">
+              <span className="hidden min-[380px]:block text-xs font-medium text-ink-muted truncate">
                 {s.tagline}
               </span>
             </span>
@@ -385,53 +385,96 @@ export function PublicLayout() {
           </div>
         </div>
 
-        {/* Mobile / Tablet Drawer */}
+        {/* Mobile / Tablet Drawer (driven dynamically from db.navigation) */}
         {mobileOpen && (
           <div className="lg:hidden border-t border-border-hairline bg-surface max-h-[75vh] overflow-y-auto px-4 py-4">
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-              <Link
-                to="/"
-                className="px-3 py-2.5 rounded-md text-sm font-semibold text-ink hover:bg-surface-muted"
-              >
-                Home
-              </Link>
-              {dropdowns.map((group) => (
-                <div key={group.label} className="pt-2">
-                  <Link
-                    to={group.to}
-                    className="px-3 py-1.5 text-xs font-semibold text-brand-green block"
-                  >
-                    {group.label}
-                  </Link>
-                  <div className="flex flex-col pl-2">
-                    {group.items.slice(1).map((item) => (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        className="px-3 py-2 rounded-md text-sm text-ink-muted hover:bg-surface-muted hover:text-ink"
+              {headerTopItems.map((item) => {
+                const group = dropdowns.find((d) => d.to === item.toPath && d.label === item.label);
+                if (group) {
+                  const groupActive = isActive(group.to);
+                  return (
+                    <details
+                      key={item.id}
+                      open={groupActive}
+                      className="group rounded-md border border-transparent open:bg-surface-muted/50"
+                    >
+                      <summary
+                        className={`list-none px-3 py-2.5 rounded-md text-sm font-medium flex items-center justify-between cursor-pointer ${
+                          groupActive
+                            ? 'text-brand-green font-semibold bg-brand-green-tint/60'
+                            : 'text-ink hover:bg-surface-muted'
+                        }`}
                       >
-                        {item.label}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              <div className="pt-2 border-t border-border-hairline mt-2 flex flex-col">
-                {[
-                  { label: 'Programs', to: '/programs' },
-                  { label: 'Events', to: '/events' },
-                  { label: 'Search', to: '/search' },
-                  { label: 'FAQ', to: '/faq' },
-                  { label: 'Contact', to: '/contact' },
-                ].map((link) => (
+                        <span>{group.label}</span>
+                        <ChevronDown
+                          className="w-4 h-4 opacity-75 transition-transform group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <div className="flex flex-col pl-3 pr-1 pb-2 pt-1 gap-0.5">
+                        {group.items.map((child) => {
+                          const childActive = location.pathname === child.to;
+                          return (
+                            <Link
+                              key={`${item.id}-${child.to}`}
+                              to={child.to}
+                              aria-current={childActive ? 'page' : undefined}
+                              className={`px-3 py-2 rounded-md text-sm transition-colors ${
+                                childActive
+                                  ? 'text-brand-green font-semibold bg-brand-green-tint'
+                                  : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                              }`}
+                            >
+                              {child.label}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  );
+                }
+
+                const active = isActive(item.toPath);
+                return (
                   <Link
-                    key={link.to}
-                    to={link.to}
-                    className="px-3 py-2.5 rounded-md text-sm font-medium text-ink hover:bg-surface-muted"
+                    key={item.id}
+                    to={item.toPath}
+                    aria-current={active ? 'page' : undefined}
+                    className={`px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                      active
+                        ? 'text-brand-green font-semibold bg-brand-green-tint'
+                        : 'text-ink hover:bg-surface-muted'
+                    }`}
                   >
-                    {link.label}
+                    {item.label}
                   </Link>
-                ))}
+                );
+              })}
+
+              <div className="pt-2 border-t border-border-hairline mt-2 flex flex-col gap-0.5">
+                <Link
+                  to="/search"
+                  aria-current={location.pathname === '/search' ? 'page' : undefined}
+                  className={`px-3 py-2.5 rounded-md text-sm font-medium ${
+                    location.pathname === '/search'
+                      ? 'text-brand-green font-semibold bg-brand-green-tint'
+                      : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                  }`}
+                >
+                  Search
+                </Link>
+                <Link
+                  to="/faq"
+                  aria-current={location.pathname === '/faq' ? 'page' : undefined}
+                  className={`px-3 py-2.5 rounded-md text-sm font-medium ${
+                    location.pathname === '/faq'
+                      ? 'text-brand-green font-semibold bg-brand-green-tint'
+                      : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                  }`}
+                >
+                  FAQ
+                </Link>
                 {user ? (
                   isAdminTier ? (
                     <>
@@ -503,9 +546,18 @@ export function PublicLayout() {
       <footer className="bg-ink text-white py-14 px-4 sm:px-6">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <BrandLogo className="w-10 h-10 rounded-sm bg-surface p-0.5" />
-              <span className="font-headline text-base font-bold">{s.shortName}</span>
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-md bg-white p-1 ring-1 ring-white/25 shrink-0 flex items-center justify-center">
+                <BrandLogo className="w-full h-full object-contain" />
+              </div>
+              <div className="flex flex-col leading-tight min-w-0">
+                <span className="font-headline text-base font-semibold text-white truncate">
+                  {s.shortName}
+                </span>
+                <span className="text-xs text-white/75 truncate">
+                  {s.tagline}
+                </span>
+              </div>
             </div>
             <p className="text-sm text-white/80 leading-relaxed">{s.footerDescription}</p>
           </div>
@@ -538,10 +590,14 @@ export function PublicLayout() {
                 {item.label}
               </Link>
             ))}
-            {user && !isAdminTier ? (
-              <Link to="/dashboard" className="text-white/85 hover:text-white hover:underline">Dashboard</Link>
+            {user ? (
+              isAdminTier ? (
+                <Link to="/admin" className="text-white/85 hover:text-white hover:underline">Admin Portal</Link>
+              ) : (
+                <Link to="/dashboard" className="text-white/85 hover:text-white hover:underline">Dashboard</Link>
+              )
             ) : (
-              <Link to="/admin" className="text-white/85 hover:text-white hover:underline">Administration Portal</Link>
+              <Link to="/admin/login" className="text-white/85 hover:text-white hover:underline">Staff Sign In</Link>
             )}
           </div>
 

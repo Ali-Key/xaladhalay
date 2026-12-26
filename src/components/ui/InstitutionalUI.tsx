@@ -59,6 +59,44 @@ export function EmptyState({
   );
 }
 
+export function GridSkeleton({
+  count = 6,
+  cols = 3,
+  heightClass = 'h-56',
+  label = 'Loading records',
+}: {
+  count?: number;
+  cols?: 2 | 3;
+  heightClass?: string;
+  label?: string;
+}) {
+  const gridCols =
+    cols === 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      className={`grid ${gridCols} gap-6 animate-pulse`}
+    >
+      {Array.from({ length: count }).map((_, idx) => (
+        <div
+          key={idx}
+          aria-hidden="true"
+          className={`${heightClass} rounded-md border border-border-hairline bg-surface-muted p-6 flex flex-col justify-between`}
+        >
+          <div className="space-y-3">
+            <div className="h-3 w-24 rounded bg-border-hairline/70" />
+            <div className="h-5 w-4/5 rounded bg-border-hairline/70" />
+            <div className="h-3 w-full rounded bg-border-hairline/60" />
+            <div className="h-3 w-2/3 rounded bg-border-hairline/60" />
+          </div>
+          <div className="h-3 w-20 rounded bg-border-hairline/70" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TableEmptyRow({
   colSpan,
   message = 'No matching records found.',
@@ -175,5 +213,29 @@ export function Pagination({
         Next
       </button>
     </nav>
+  );
+}
+
+export function FormattedProse({
+  text,
+  className = '',
+}: {
+  text?: string | null;
+  className?: string;
+}) {
+  if (!text) return null;
+  const paragraphs = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (paragraphs.length === 0) return null;
+  return (
+    <div className={`flex flex-col gap-4 max-w-[68ch] text-base text-ink-muted leading-relaxed ${className}`}>
+      {paragraphs.map((para, idx) => (
+        <p key={idx} className="whitespace-pre-line">
+          {para}
+        </p>
+      ))}
+    </div>
   );
 }

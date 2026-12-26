@@ -273,7 +273,7 @@ export interface AuditLog {
 }
 
 export interface WorkAreaInfo {
-  slug: WorkAreaSlug;
+  slug: WorkAreaSlug | (string & {});
   title: string;
   tagline: string;
   overview: string;

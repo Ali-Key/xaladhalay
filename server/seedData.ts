@@ -3,10 +3,10 @@
 const NOW_ISO = '2026-03-18T09:00:00.000Z';
 
 export const SEED_ASSETS = {
-  emblem: '/src/assets/images/institute_emblem_1797945346491.jpg',
-  heroDialogue: '/src/assets/images/hero_dialogue_1797945346673.jpg',
-  researchArchive: '/src/assets/images/research_archive_1797945346542.jpg',
-  peaceWorkshop: '/src/assets/images/peace_workshop_1797945348349.jpg',
+  emblem: '/images/institute_emblem.webp',
+  heroDialogue: '/images/hero_dialogue.webp',
+  researchArchive: '/images/research_archive.webp',
+  peaceWorkshop: '/images/peace_workshop.webp',
 } as const;
 
 export const SEED_WORK_AREAS = [

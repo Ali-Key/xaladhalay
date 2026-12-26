@@ -30,6 +30,11 @@ import {
   LayoutGrid,
   User,
   KeyRound,
+  Compass,
+  HelpCircle,
+  ListTree,
+  SlidersHorizontal,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
@@ -38,29 +43,43 @@ import { RouteSeo } from '../RouteSeo';
 import { BrandAccentBar } from '../ui/InstitutionalUI';
 import { UserAvatar } from '../ui/UserAvatar';
 
+type NavSection = 'Overview' | 'Content & CMS' | 'Inbox & Alerts' | 'System & Access' | 'My Account';
+
+const NAV_SECTIONS: NavSection[] = [
+  'Overview',
+  'Content & CMS',
+  'Inbox & Alerts',
+  'System & Access',
+  'My Account',
+];
+
 const NAV_ITEMS = [
-  { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, exact: true },
-  { label: 'Content Hub', to: '/admin/content', icon: LayoutGrid },
-  { label: 'Website Pages', to: '/admin/pages', icon: FileText },
-  { label: 'Research Projects', to: '/admin/research', icon: FlaskConical },
-  { label: 'Publications', to: '/admin/publications', icon: BookOpen },
-  { label: 'Programs', to: '/admin/programs', icon: Layers },
-  { label: 'News & Articles', to: '/admin/news', icon: Newspaper },
-  { label: 'Events', to: '/admin/events', icon: Calendar },
-  { label: 'Gallery', to: '/admin/gallery', icon: Images },
-  { label: 'Team Members', to: '/admin/team', icon: Users },
-  { label: 'Contact Messages', to: '/admin/messages', icon: Mail },
-  { label: 'Partnership Inquiries', to: '/admin/inquiries', icon: Handshake },
-  { label: 'Media Library', to: '/admin/media', icon: FolderOpen },
-  { label: 'User Management', to: '/admin/users', icon: UserCog, roleOnly: 'manage_users' as const },
-  { label: 'User Profiles', to: '/admin/profiles', icon: UserCircle2, roleOnly: 'manage_profiles' as const },
-  { label: 'Roles & Permissions', to: '/admin/roles', icon: ShieldCheck, roleOnly: 'manage_roles' as const },
-  { label: 'Reports', to: '/admin/reports', icon: BarChart3, roleOnly: 'view_reports' as const },
-  { label: 'Site Settings', to: '/admin/settings', icon: Settings, roleOnly: 'manage_settings' as const },
-  { label: 'Audit Logs', to: '/admin/audit-logs', icon: ClipboardList, roleOnly: 'view_audit_logs' as const },
-  { label: 'My Profile', to: '/admin/profile', icon: User },
-  { label: 'Security & Password', to: '/admin/security', icon: KeyRound },
-  { label: 'Account Settings', to: '/admin/account-settings', icon: UserCircle2 },
+  { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, exact: true, section: 'Overview' as NavSection },
+  { label: 'Content Hub', to: '/admin/content', icon: LayoutGrid, section: 'Overview' as NavSection },
+  { label: 'Website Pages', to: '/admin/pages', icon: FileText, section: 'Content & CMS' as NavSection },
+  { label: 'Focus Areas', to: '/admin/work-areas', icon: Compass, section: 'Content & CMS' as NavSection },
+  { label: 'FAQs', to: '/admin/faqs', icon: HelpCircle, section: 'Content & CMS' as NavSection },
+  { label: 'Navigation Menus', to: '/admin/navigation', icon: ListTree, roleOnly: 'manage_settings' as const, section: 'Content & CMS' as NavSection },
+  { label: 'Research Projects', to: '/admin/research', icon: FlaskConical, section: 'Content & CMS' as NavSection },
+  { label: 'Publications', to: '/admin/publications', icon: BookOpen, section: 'Content & CMS' as NavSection },
+  { label: 'Programs', to: '/admin/programs', icon: Layers, section: 'Content & CMS' as NavSection },
+  { label: 'News & Articles', to: '/admin/news', icon: Newspaper, section: 'Content & CMS' as NavSection },
+  { label: 'Events', to: '/admin/events', icon: Calendar, section: 'Content & CMS' as NavSection },
+  { label: 'Gallery', to: '/admin/gallery', icon: Images, section: 'Content & CMS' as NavSection },
+  { label: 'Team Members', to: '/admin/team', icon: Users, section: 'Content & CMS' as NavSection },
+  { label: 'Media Library', to: '/admin/media', icon: FolderOpen, section: 'Content & CMS' as NavSection },
+  { label: 'Contact Messages', to: '/admin/messages', icon: Mail, section: 'Inbox & Alerts' as NavSection },
+  { label: 'Partnership Inquiries', to: '/admin/inquiries', icon: Handshake, section: 'Inbox & Alerts' as NavSection },
+  { label: 'Notifications', to: '/admin/notifications', icon: Bell, section: 'Inbox & Alerts' as NavSection },
+  { label: 'User Management', to: '/admin/users', icon: UserCog, roleOnly: 'manage_users' as const, section: 'System & Access' as NavSection },
+  { label: 'User Profiles', to: '/admin/profiles', icon: UserCircle2, roleOnly: 'manage_profiles' as const, section: 'System & Access' as NavSection },
+  { label: 'Roles & Permissions', to: '/admin/roles', icon: ShieldCheck, roleOnly: 'manage_roles' as const, section: 'System & Access' as NavSection },
+  { label: 'Reports', to: '/admin/reports', icon: BarChart3, roleOnly: 'view_reports' as const, section: 'System & Access' as NavSection },
+  { label: 'Site Settings', to: '/admin/settings', icon: Settings, roleOnly: 'manage_settings' as const, section: 'System & Access' as NavSection },
+  { label: 'Audit Logs', to: '/admin/audit-logs', icon: ClipboardList, roleOnly: 'view_audit_logs' as const, section: 'System & Access' as NavSection },
+  { label: 'My Profile', to: '/admin/profile', icon: User, section: 'My Account' as NavSection },
+  { label: 'Security & Password', to: '/admin/security', icon: KeyRound, section: 'My Account' as NavSection },
+  { label: 'Account Settings', to: '/admin/account-settings', icon: SlidersHorizontal, section: 'My Account' as NavSection },
 ];
 
 export function AdminLayout() {
@@ -128,7 +147,8 @@ export function AdminLayout() {
 
   const unreadMessages = db.contactMessages.filter((m) => !m.read && !m.archived).length;
   const newInquiries = db.partnershipInquiries.filter((i) => i.status === 'new').length;
-  const totalAlerts = unreadMessages + newInquiries;
+  const unreadNotifications = db.notifications.filter((n) => !n.isRead).length;
+  const totalAlerts = unreadNotifications > 0 ? unreadNotifications : unreadMessages + newInquiries;
 
   const activeNav = NAV_ITEMS.find((n) =>
     n.exact
@@ -180,7 +200,7 @@ export function AdminLayout() {
                 <p className="font-headline text-sm font-bold leading-tight text-ink truncate">
                   {db.siteSettings.shortName}
                 </p>
-                <p className="text-[11px] font-medium text-brand-green truncate">Admin CMS</p>
+                <p className="text-xs font-medium text-brand-green truncate">Admin CMS</p>
               </div>
             )}
           </Link>
@@ -188,63 +208,84 @@ export function AdminLayout() {
 
         <nav
           aria-label="Admin sidebar navigation"
-          className="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-0.5"
+          className="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-3"
         >
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            const isActive = item.exact
-              ? location.pathname === item.to || location.pathname === '/admin/dashboard'
-              : location.pathname.startsWith(item.to);
-            const badge =
-              item.to === '/admin/messages'
-                ? unreadMessages
-                : item.to === '/admin/inquiries'
-                ? newInquiries
-                : 0;
+          {NAV_SECTIONS.map((section) => {
+            const items = visibleNav.filter((n) => n.section === section);
+            if (items.length === 0) return null;
+            const renderNavLinks = () =>
+              items.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.exact
+                  ? location.pathname === item.to || location.pathname === '/admin/dashboard'
+                  : location.pathname.startsWith(item.to);
+                const badge =
+                  item.to === '/admin/messages'
+                    ? unreadMessages
+                    : item.to === '/admin/inquiries'
+                    ? newInquiries
+                    : item.to === '/admin/notifications'
+                    ? unreadNotifications
+                    : 0;
+
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'bg-brand-green-tint text-brand-green font-semibold border border-brand-green/35'
+                        : 'text-ink-subtle hover:bg-surface-muted hover:text-ink border border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-brand-green' : 'text-ink-muted'}`} />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {!collapsed && badge > 0 && (
+                      <span className="font-mono text-[11px] bg-brand-green text-white px-1.5 py-0.5 rounded tabular-nums">
+                        {badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              });
+
+            if (collapsed) {
+              return (
+                <div key={section} role="group" aria-label={section} className="flex flex-col gap-0.5">
+                  {renderNavLinks()}
+                </div>
+              );
+            }
 
             return (
-              <Link
-                key={item.to}
-                to={item.to}
-                title={collapsed ? item.label : undefined}
-                aria-label={collapsed ? item.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-brand-green-tint text-brand-green font-semibold border border-brand-green/35'
-                    : 'text-ink-subtle hover:bg-surface-muted hover:text-ink border border-transparent'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-brand-green' : 'text-ink-muted'}`} />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                </span>
-                {!collapsed && badge > 0 && (
-                  <span className="font-mono text-[11px] bg-brand-green text-white px-1.5 py-0.5 rounded tabular-nums">
-                    {badge}
-                  </span>
-                )}
-              </Link>
+              <details key={section} open className="group flex flex-col">
+                <summary className="list-none px-3 py-1.5 flex items-center justify-between rounded-md text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-muted cursor-pointer">
+                  <span>{section}</span>
+                  <ChevronDown
+                    className="w-3.5 h-3.5 opacity-75 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="flex flex-col gap-0.5 pt-0.5">{renderNavLinks()}</div>
+              </details>
             );
           })}
         </nav>
 
-        <div className="p-2.5 border-t border-border-hairline flex flex-col gap-1">
+        <div className="p-2.5 border-t border-border-hairline">
           <Link
             to="/"
+            title={collapsed ? 'View Public Site' : undefined}
             className="flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-ink-subtle hover:bg-surface-muted hover:text-brand-green"
           >
             <ExternalLink className="w-4 h-4 shrink-0" />
             {!collapsed && <span>View Public Site</span>}
           </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-ink-subtle hover:bg-surface-muted hover:text-ink cursor-pointer w-full text-left"
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            {!collapsed && <span>Log Out</span>}
-          </button>
         </div>
       </aside>
 
@@ -275,26 +316,59 @@ export function AdminLayout() {
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <nav aria-label="Admin mobile navigation" className="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-0.5">
-              {visibleNav.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.exact
-                  ? location.pathname === item.to || location.pathname === '/admin/dashboard'
-                  : location.pathname.startsWith(item.to);
+            <nav aria-label="Admin mobile navigation" className="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-3">
+              {NAV_SECTIONS.map((section) => {
+                const items = visibleNav.filter((n) => n.section === section);
+                if (items.length === 0) return null;
                 return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-xs font-medium ${
-                      isActive
-                        ? 'bg-brand-green-tint text-brand-green font-semibold'
-                        : 'text-ink-subtle hover:bg-surface-muted hover:text-ink'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </Link>
+                  <details key={section} open className="group flex flex-col">
+                    <summary className="list-none px-3 py-1.5 flex items-center justify-between rounded-md text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-muted cursor-pointer">
+                      <span>{section}</span>
+                      <ChevronDown
+                        className="w-3.5 h-3.5 opacity-75 transition-transform group-open:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <div className="flex flex-col gap-0.5 pt-0.5">
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = item.exact
+                        ? location.pathname === item.to || location.pathname === '/admin/dashboard'
+                        : location.pathname.startsWith(item.to);
+                      const badge =
+                        item.to === '/admin/messages'
+                          ? unreadMessages
+                          : item.to === '/admin/inquiries'
+                          ? newInquiries
+                          : item.to === '/admin/notifications'
+                          ? unreadNotifications
+                          : 0;
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => setMobileOpen(false)}
+                          className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-md text-xs font-medium ${
+                            isActive
+                              ? 'bg-brand-green-tint text-brand-green font-semibold'
+                              : 'text-ink-subtle hover:bg-surface-muted hover:text-ink'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {badge > 0 && (
+                            <span className="font-mono text-[11px] bg-brand-green text-white px-1.5 py-0.5 rounded tabular-nums">
+                              {badge}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                    </div>
+                  </details>
                 );
               })}
             </nav>
@@ -339,7 +413,7 @@ export function AdminLayout() {
               )}
             </button>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-ink-subtle truncate">
+              <p className="text-xs font-medium text-ink-subtle truncate">
                 Admin Portal / {activeNav?.label ?? 'Workspace'}
               </p>
               <h1 className="text-base sm:text-lg font-semibold text-ink truncate">
@@ -353,9 +427,9 @@ export function AdminLayout() {
               {todayLabel}
             </span>
             <Link
-              to={unreadMessages > 0 ? '/admin/messages' : '/admin/inquiries'}
-              aria-label="View pending messages and inquiries"
-              className="relative inline-flex items-center justify-center w-9 h-9 rounded-md border border-border-hairline text-ink-muted hover:text-ink hover:bg-surface-muted"
+              to="/admin/notifications"
+              aria-label="View system notifications"
+              className="relative inline-flex items-center justify-center w-10 h-10 rounded-md border border-border-hairline text-ink-muted hover:text-ink hover:bg-surface-muted"
             >
               <Bell className="w-4 h-4" />
               {totalAlerts > 0 && (
@@ -370,7 +444,7 @@ export function AdminLayout() {
                   <p className="text-xs font-semibold text-ink whitespace-nowrap">
                     {currentUser.fullName}
                   </p>
-                  <p className="text-[11px] text-ink-subtle capitalize whitespace-nowrap">
+                  <p className="text-xs text-ink-subtle capitalize whitespace-nowrap">
                     {currentUser.role.replace(/_/g, ' ')}
                   </p>
                 </div>
@@ -381,7 +455,7 @@ export function AdminLayout() {
                 onClick={handleLogout}
                 title="Sign out"
                 aria-label={`Sign out (${currentUser.fullName})`}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-border-control text-ink-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-md border border-border-control text-ink-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
               </button>

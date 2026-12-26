@@ -419,25 +419,89 @@ function mapNotification(r: Record<string, unknown>) {
   };
 }
 
-function buildPublicBootstrap() {
-  const rows = (sql: string) => db.prepare(sql).all() as Array<Record<string, unknown>>;
-  return {
+const PAGE_COLS =
+  'id, title, slug, short_description, content, featured_image, seo_title, meta_description, status, updated_by_name, updated_at';
+const WORK_AREA_COLS =
+  'slug, title, tagline, overview, mandate_points_json, related_research_category, icon_name, display_order, status';
+const FAQ_COLS = 'id, question, answer, category, sort_order, status, created_at, updated_at';
+const NAV_COLS = 'id, menu_location, parent_id, label, to_path, sort_order, is_active, created_at, updated_at';
+const RESEARCH_COLS =
+  'id, title, slug, category_id, category_name, project_status, publish_status, region, phase_label, summary, description, objectives_json, methodology, lead_unit, start_year, image_url, image_alt, document_url, document_name, featured, author_id, created_at, updated_at';
+const PUBLICATION_COLS =
+  'id, title, slug, author, abstract, publication_date, year, category_slug, category_name, cover_image, pdf_url, pdf_file_name, pages, status, featured, author_id, created_at, updated_at';
+const PROGRAM_COLS =
+  'id, title, slug, summary, description, objectives_json, activities_json, image_url, image_alt, start_date, end_date, program_status, publish_status, featured, updated_at';
+const NEWS_COLS =
+  'id, title, slug, summary, content, featured_image, featured_image_alt, author, category, tags_json, publication_date, status, seo_title, meta_description, author_id, created_at, updated_at';
+const EVENT_COLS =
+  'id, title, slug, description, venue, date, time, featured_image, registration_info, event_status, publish_status, created_at, updated_at';
+const GALLERY_COLS = 'id, title, media_type, url, caption, alt_text, category, sort_order, status, created_at';
+const TEAM_COLS =
+  'id, name, slug, position, unit, biography, photo_url, profile_notes, display_order, status, updated_at';
+const MEDIA_COLS = 'id, title, file_name, mime_type, size_bytes, url, category, alt_text, caption, uploaded_at, uploaded_by';
+const MSG_COLS = 'id, sender_name, email, subject, message, is_read, is_archived, submitted_at';
+const INQ_COLS = 'id, organization, contact_person, email, inquiry_type, message, submitted_at, status, internal_notes';
+const NOTIF_COLS = 'id, title, body, type, entity_type, entity_id, is_read, created_at';
+
+function buildPublicBootstrap(pagination?: { limit: number; offset: number }) {
+  const rows = (sql: string, params: Array<string | number> = []) =>
+    db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+  const limitClause = pagination ? ` LIMIT ? OFFSET ?` : '';
+  const limitParams = pagination ? [pagination.limit, pagination.offset] : [];
+
+  const result = {
     siteSettings: formatSiteSettingsResponse(getSiteSettingsRow()),
-    pages: rows(`SELECT * FROM pages WHERE deleted_at IS NULL AND status = 'published' ORDER BY updated_at DESC`).map(mapPage),
-    workAreas: rows(`SELECT * FROM work_areas WHERE deleted_at IS NULL AND status = 'published' ORDER BY display_order ASC`).map(mapWorkArea),
-    faqs: rows(`SELECT * FROM faqs WHERE deleted_at IS NULL AND status = 'published' ORDER BY sort_order ASC`).map(mapFaq),
-    navigation: rows(`SELECT * FROM navigation_items WHERE is_active = 1 ORDER BY menu_location ASC, sort_order ASC`).map(mapNav),
+    pages: rows(
+      `SELECT ${PAGE_COLS} FROM pages WHERE deleted_at IS NULL AND status = 'published' ORDER BY updated_at DESC${limitClause}`,
+      limitParams
+    ).map(mapPage),
+    workAreas: rows(
+      `SELECT ${WORK_AREA_COLS} FROM work_areas WHERE deleted_at IS NULL AND status = 'published' ORDER BY display_order ASC`
+    ).map(mapWorkArea),
+    faqs: rows(
+      `SELECT ${FAQ_COLS} FROM faqs WHERE deleted_at IS NULL AND status = 'published' ORDER BY sort_order ASC${limitClause}`,
+      limitParams
+    ).map(mapFaq),
+    navigation: rows(`SELECT ${NAV_COLS} FROM navigation_items WHERE is_active = 1 ORDER BY menu_location ASC, sort_order ASC`).map(
+      mapNav
+    ),
     researchCategories: rows(`SELECT id, name, slug FROM research_categories ORDER BY name ASC`),
-    researchProjects: rows(`SELECT * FROM research_projects WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY featured DESC, created_at DESC`).map(mapResearch),
+    researchProjects: rows(
+      `SELECT ${RESEARCH_COLS} FROM research_projects WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY featured DESC, created_at DESC${limitClause}`,
+      limitParams
+    ).map(mapResearch),
     publicationCategories: rows(`SELECT id, name, slug FROM publication_categories ORDER BY name ASC`),
-    publications: rows(`SELECT * FROM publications WHERE deleted_at IS NULL AND status = 'published' ORDER BY publication_date DESC`).map(mapPublication),
-    programs: rows(`SELECT * FROM programs WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY featured DESC, updated_at DESC`).map(mapProgram),
-    newsArticles: rows(`SELECT * FROM news_articles WHERE deleted_at IS NULL AND status = 'published' ORDER BY publication_date DESC`).map(mapNews),
-    events: rows(`SELECT * FROM events WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY date ASC`).map(mapEvent),
-    galleryItems: rows(`SELECT * FROM gallery_items WHERE deleted_at IS NULL AND status = 'published' ORDER BY sort_order ASC`).map(mapGallery),
-    teamMembers: rows(`SELECT * FROM team_members WHERE deleted_at IS NULL AND status = 'published' ORDER BY display_order ASC`).map(mapTeam),
-    mediaAssets: rows(`SELECT * FROM media_assets WHERE deleted_at IS NULL ORDER BY uploaded_at DESC`).map(mapMedia),
+    publications: rows(
+      `SELECT ${PUBLICATION_COLS} FROM publications WHERE deleted_at IS NULL AND status = 'published' ORDER BY publication_date DESC${limitClause}`,
+      limitParams
+    ).map(mapPublication),
+    programs: rows(
+      `SELECT ${PROGRAM_COLS} FROM programs WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY featured DESC, updated_at DESC${limitClause}`,
+      limitParams
+    ).map(mapProgram),
+    newsArticles: rows(
+      `SELECT ${NEWS_COLS} FROM news_articles WHERE deleted_at IS NULL AND status = 'published' ORDER BY publication_date DESC${limitClause}`,
+      limitParams
+    ).map(mapNews),
+    events: rows(
+      `SELECT ${EVENT_COLS} FROM events WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY date ASC${limitClause}`,
+      limitParams
+    ).map(mapEvent),
+    galleryItems: rows(
+      `SELECT ${GALLERY_COLS} FROM gallery_items WHERE deleted_at IS NULL AND status = 'published' ORDER BY sort_order ASC${limitClause}`,
+      limitParams
+    ).map(mapGallery),
+    teamMembers: rows(
+      `SELECT ${TEAM_COLS} FROM team_members WHERE deleted_at IS NULL AND status = 'published' ORDER BY display_order ASC${limitClause}`,
+      limitParams
+    ).map(mapTeam),
+    mediaAssets: rows(
+      `SELECT ${MEDIA_COLS} FROM media_assets WHERE deleted_at IS NULL ORDER BY uploaded_at DESC${limitClause}`,
+      limitParams
+    ).map(mapMedia),
   };
+
+  return pagination ? { ...result, pagination } : result;
 }
 
 function buildAdminBootstrap(user: CmsAuthUser) {
@@ -486,27 +550,27 @@ function buildAdminBootstrap(user: CmsAuthUser) {
   return {
     siteSettings: formatSiteSettingsResponse(getSiteSettingsRow()),
     profiles,
-    pages: rows(`SELECT * FROM pages WHERE deleted_at IS NULL ORDER BY updated_at DESC`).map(mapPage),
-    workAreas: rows(`SELECT * FROM work_areas WHERE deleted_at IS NULL ORDER BY display_order ASC`).map(mapWorkArea),
-    faqs: rows(`SELECT * FROM faqs WHERE deleted_at IS NULL ORDER BY sort_order ASC`).map(mapFaq),
-    navigation: rows(`SELECT * FROM navigation_items ORDER BY menu_location ASC, sort_order ASC`).map(mapNav),
+    pages: rows(`SELECT ${PAGE_COLS} FROM pages WHERE deleted_at IS NULL ORDER BY updated_at DESC`).map(mapPage),
+    workAreas: rows(`SELECT ${WORK_AREA_COLS} FROM work_areas WHERE deleted_at IS NULL ORDER BY display_order ASC`).map(mapWorkArea),
+    faqs: rows(`SELECT ${FAQ_COLS} FROM faqs WHERE deleted_at IS NULL ORDER BY sort_order ASC`).map(mapFaq),
+    navigation: rows(`SELECT ${NAV_COLS} FROM navigation_items ORDER BY menu_location ASC, sort_order ASC`).map(mapNav),
     researchCategories: rows(`SELECT id, name, slug FROM research_categories ORDER BY name ASC`),
-    researchProjects: rows(`SELECT * FROM research_projects WHERE deleted_at IS NULL ORDER BY featured DESC, created_at DESC`).map(mapResearch),
+    researchProjects: rows(`SELECT ${RESEARCH_COLS} FROM research_projects WHERE deleted_at IS NULL ORDER BY featured DESC, created_at DESC`).map(mapResearch),
     publicationCategories: rows(`SELECT id, name, slug FROM publication_categories ORDER BY name ASC`),
-    publications: rows(`SELECT * FROM publications WHERE deleted_at IS NULL ORDER BY publication_date DESC`).map(mapPublication),
-    programs: rows(`SELECT * FROM programs WHERE deleted_at IS NULL ORDER BY featured DESC, updated_at DESC`).map(mapProgram),
-    newsArticles: rows(`SELECT * FROM news_articles WHERE deleted_at IS NULL ORDER BY publication_date DESC`).map(mapNews),
-    events: rows(`SELECT * FROM events WHERE deleted_at IS NULL ORDER BY date ASC`).map(mapEvent),
-    galleryItems: rows(`SELECT * FROM gallery_items WHERE deleted_at IS NULL ORDER BY sort_order ASC`).map(mapGallery),
-    teamMembers: rows(`SELECT * FROM team_members WHERE deleted_at IS NULL ORDER BY display_order ASC`).map(mapTeam),
-    mediaAssets: rows(`SELECT * FROM media_assets WHERE deleted_at IS NULL ORDER BY uploaded_at DESC`).map(mapMedia),
+    publications: rows(`SELECT ${PUBLICATION_COLS} FROM publications WHERE deleted_at IS NULL ORDER BY publication_date DESC`).map(mapPublication),
+    programs: rows(`SELECT ${PROGRAM_COLS} FROM programs WHERE deleted_at IS NULL ORDER BY featured DESC, updated_at DESC`).map(mapProgram),
+    newsArticles: rows(`SELECT ${NEWS_COLS} FROM news_articles WHERE deleted_at IS NULL ORDER BY publication_date DESC`).map(mapNews),
+    events: rows(`SELECT ${EVENT_COLS} FROM events WHERE deleted_at IS NULL ORDER BY date ASC`).map(mapEvent),
+    galleryItems: rows(`SELECT ${GALLERY_COLS} FROM gallery_items WHERE deleted_at IS NULL ORDER BY sort_order ASC`).map(mapGallery),
+    teamMembers: rows(`SELECT ${TEAM_COLS} FROM team_members WHERE deleted_at IS NULL ORDER BY display_order ASC`).map(mapTeam),
+    mediaAssets: rows(`SELECT ${MEDIA_COLS} FROM media_assets WHERE deleted_at IS NULL ORDER BY uploaded_at DESC`).map(mapMedia),
     contactMessages: canInquiries
-      ? rows(`SELECT * FROM contact_messages WHERE deleted_at IS NULL ORDER BY submitted_at DESC`).map(mapMessage)
+      ? rows(`SELECT ${MSG_COLS} FROM contact_messages WHERE deleted_at IS NULL ORDER BY submitted_at DESC`).map(mapMessage)
       : [],
     partnershipInquiries: canInquiries
-      ? rows(`SELECT * FROM partnership_inquiries WHERE deleted_at IS NULL ORDER BY submitted_at DESC`).map(mapInquiry)
+      ? rows(`SELECT ${INQ_COLS} FROM partnership_inquiries WHERE deleted_at IS NULL ORDER BY submitted_at DESC`).map(mapInquiry)
       : [],
-    notifications: rows(`SELECT * FROM notifications ORDER BY created_at DESC LIMIT 50`).map(mapNotification),
+    notifications: rows(`SELECT ${NOTIF_COLS} FROM notifications ORDER BY created_at DESC LIMIT 100`).map(mapNotification),
     auditLogs,
   };
 }
@@ -692,7 +756,12 @@ const faqSchema = z.object({
 });
 
 const workAreaSchema = z.object({
-  slug: z.string().trim().min(1).max(100),
+  slug: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9-]+$/, 'Slug must contain only lowercase letters, numbers, and hyphens.'),
   title: z.string().trim().min(1).max(160),
   tagline: z.string().trim().max(400).optional().default(''),
   overview: z.string().max(10000).optional().default(''),
@@ -703,11 +772,40 @@ const workAreaSchema = z.object({
   status: z.enum(PUBLISH_STATUSES).optional().default('published'),
 });
 
+const navigationItemSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  menuLocation: z.enum(['header', 'footer_institution', 'footer_research']),
+  parentId: z.string().trim().min(1).max(100).nullable().optional().default(null),
+  label: z.string().trim().min(1, 'Label is required.').max(100),
+  toPath: z
+    .string()
+    .trim()
+    .min(1, 'Destination path is required.')
+    .max(300)
+    .refine(
+      (v) =>
+        (v.startsWith('/') && !v.startsWith('//')) ||
+        v.startsWith('https://') ||
+        v.startsWith('http://'),
+      { message: 'Path must start with /, https://, or http://.' }
+    ),
+  sortOrder: z.number().int().min(0).max(1000).optional().default(0),
+  isActive: z.boolean().optional().default(true),
+});
+
 export function registerPublicCmsRoutes(app: Express): void {
   /* ==================== PUBLIC READ & SUBMISSION ENDPOINTS ==================== */
 
-  app.get('/api/content/bootstrap', (_req, res) => {
-    const data = buildPublicBootstrap();
+  app.get('/api/content/bootstrap', (req, res) => {
+    let pagination: { limit: number; offset: number } | undefined;
+    if (req.query.limit !== undefined) {
+      const rawLimit = Number.parseInt(String(req.query.limit), 10);
+      const rawOffset = Number.parseInt(String(req.query.offset ?? '0'), 10);
+      const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+      const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+      pagination = { limit, offset };
+    }
+    const data = buildPublicBootstrap(pagination);
     res.setHeader('Cache-Control', 'no-cache');
     res.json(data);
   });
@@ -1756,6 +1854,114 @@ export function registerAdminCmsRoutes(
     res.json({ ok: true });
   });
 
+  /* ==================== NAVIGATION ITEMS ==================== */
+  app.put('/api/admin/content/navigation/:id', requirePermission('manage_settings'), (req: CmsAuthRequest, res) => {
+    const actor = req.authUser!;
+    const parsed = navigationItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: formatZodErr(parsed.error) });
+      return;
+    }
+    const id = String(req.params.id || parsed.data.id || generateId('nav')).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid navigation item ID.' });
+      return;
+    }
+    const d = parsed.data;
+    const parentId = d.parentId && d.parentId.length > 0 ? d.parentId : null;
+    if (parentId === id) {
+      res.status(400).json({ error: 'A navigation item cannot be its own parent.' });
+      return;
+    }
+    if (parentId) {
+      const parent = db
+        .prepare('SELECT id, menu_location, parent_id FROM navigation_items WHERE id = ?')
+        .get(parentId) as { id: string; menu_location: string; parent_id: string | null } | undefined;
+      if (!parent) {
+        res.status(400).json({ error: 'Parent navigation item does not exist.' });
+        return;
+      }
+      if (parent.menu_location !== d.menuLocation) {
+        res.status(400).json({ error: 'Parent navigation item must belong to the same menu location.' });
+        return;
+      }
+      if (parent.parent_id !== null) {
+        res.status(400).json({ error: 'Only one level of nested navigation dropdowns is supported.' });
+        return;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const exists = db.prepare('SELECT id FROM navigation_items WHERE id = ?').get(id);
+    if (exists) {
+      db.prepare(`
+        UPDATE navigation_items
+        SET menu_location = ?, parent_id = ?, label = ?, to_path = ?, sort_order = ?, is_active = ?, updated_at = ?
+        WHERE id = ?
+      `).run(d.menuLocation, parentId, d.label, d.toPath, d.sortOrder, d.isActive ? 1 : 0, now, id);
+    } else {
+      db.prepare(`
+        INSERT INTO navigation_items (
+          id, menu_location, parent_id, label, to_path, sort_order, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, d.menuLocation, parentId, d.label, d.toPath, d.sortOrder, d.isActive ? 1 : 0, now, now);
+    }
+
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: exists ? 'update' : 'create',
+      entityType: 'navigation_item',
+      entityId: id,
+      summary: `${exists ? 'Updated' : 'Created'} navigation item "${d.label}" (${d.menuLocation}).`,
+      ipAddress: getClientIp(req),
+    });
+
+    const row = db.prepare(`SELECT ${NAV_COLS} FROM navigation_items WHERE id = ?`).get(id) as Record<string, unknown>;
+    res.json({ record: mapNav(row) });
+  });
+
+  app.delete('/api/admin/content/navigation/:id', requirePermission('manage_settings'), (req: CmsAuthRequest, res) => {
+    const actor = req.authUser!;
+    const id = String(req.params.id ?? '');
+    const row = db.prepare('SELECT id, label FROM navigation_items WHERE id = ?').get(id) as
+      | { id: string; label: string }
+      | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Navigation item not found.' });
+      return;
+    }
+
+    let childCount = 0;
+    db.exec('BEGIN');
+    try {
+      const cntRow = db.prepare('SELECT COUNT(*) AS cnt FROM navigation_items WHERE parent_id = ?').get(id) as {
+        cnt: number;
+      };
+      childCount = Number(cntRow.cnt ?? 0);
+      db.prepare('DELETE FROM navigation_items WHERE parent_id = ?').run(id);
+      db.prepare('DELETE FROM navigation_items WHERE id = ?').run(id);
+      writeAuditLog({
+        actorUserId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'delete',
+        entityType: 'navigation_item',
+        entityId: id,
+        summary: `Deleted navigation item "${row.label}"${childCount > 0 ? ` and ${childCount} child link(s)` : ''}.`,
+        ipAddress: getClientIp(req),
+      });
+      db.exec('COMMIT');
+    } catch {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: 'Failed to delete navigation item.' });
+      return;
+    }
+
+    res.json({ ok: true, deletedChildren: childCount });
+  });
+
   /* ==================== WORK AREAS & FAQS ==================== */
   app.put('/api/admin/content/work-areas/:slug', requirePermission('manage_content'), (req: CmsAuthRequest, res) => {
     const actor = req.authUser!;
@@ -1800,8 +2006,33 @@ export function registerAdminCmsRoutes(
       summary: `${exists ? 'Updated' : 'Created'} focus area "${d.title}".`,
       ipAddress: getClientIp(req),
     });
-    const row = db.prepare('SELECT * FROM work_areas WHERE slug = ?').get(d.slug) as Record<string, unknown>;
+    const row = db.prepare(`SELECT ${WORK_AREA_COLS} FROM work_areas WHERE slug = ?`).get(d.slug) as Record<string, unknown>;
     res.json({ record: mapWorkArea(row) });
+  });
+
+  app.delete('/api/admin/content/work-areas/:slug', requirePermission('delete_content'), (req: CmsAuthRequest, res) => {
+    const actor = req.authUser!;
+    const slug = String(req.params.slug ?? '');
+    const row = db.prepare('SELECT slug, title FROM work_areas WHERE slug = ? AND deleted_at IS NULL').get(slug) as
+      | { slug: string; title: string }
+      | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Focus area not found.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    db.prepare('UPDATE work_areas SET deleted_at = ?, updated_at = ? WHERE slug = ?').run(now, now, slug);
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'delete',
+      entityType: 'work_area',
+      entityId: slug,
+      summary: `Deleted focus area "${row.title}".`,
+      ipAddress: getClientIp(req),
+    });
+    res.json({ ok: true });
   });
 
   app.put('/api/admin/content/faqs/:id', requirePermission('manage_content'), (req: CmsAuthRequest, res) => {
@@ -1838,13 +2069,18 @@ export function registerAdminCmsRoutes(
       summary: `${exists ? 'Updated' : 'Created'} FAQ "${d.question.slice(0, 60)}".`,
       ipAddress: getClientIp(req),
     });
-    const row = db.prepare('SELECT * FROM faqs WHERE id = ?').get(id) as Record<string, unknown>;
+    const row = db.prepare(`SELECT ${FAQ_COLS} FROM faqs WHERE id = ?`).get(id) as Record<string, unknown>;
     res.json({ record: mapFaq(row) });
   });
 
   app.delete('/api/admin/content/faqs/:id', requirePermission('delete_content'), (req: CmsAuthRequest, res) => {
     const actor = req.authUser!;
     const id = String(req.params.id ?? '');
+    const row = db.prepare('SELECT id FROM faqs WHERE id = ? AND deleted_at IS NULL').get(id);
+    if (!row) {
+      res.status(404).json({ error: 'FAQ not found.' });
+      return;
+    }
     db.prepare('UPDATE faqs SET deleted_at = ?, updated_at = ? WHERE id = ?').run(
       new Date().toISOString(),
       new Date().toISOString(),
@@ -1984,9 +2220,43 @@ export function registerAdminCmsRoutes(
   );
 
   /* ==================== NOTIFICATIONS, BACKUPS & BASELINE RESTORE ==================== */
+  app.patch('/api/admin/notifications/read-all', (_req: CmsAuthRequest, res) => {
+    const info = db.prepare('UPDATE notifications SET is_read = 1 WHERE is_read = 0').run();
+    res.json({ ok: true, updatedCount: Number(info.changes ?? 0) });
+  });
+
   app.patch('/api/admin/notifications/:id/read', (req: CmsAuthRequest, res) => {
     const id = String(req.params.id ?? '');
+    const row = db.prepare('SELECT id FROM notifications WHERE id = ?').get(id);
+    if (!row) {
+      res.status(404).json({ error: 'Notification not found.' });
+      return;
+    }
     db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?').run(id);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/admin/notifications/:id', requirePermission('manage_settings'), (req: CmsAuthRequest, res) => {
+    const actor = req.authUser!;
+    const id = String(req.params.id ?? '');
+    const row = db.prepare('SELECT id, title FROM notifications WHERE id = ?').get(id) as
+      | { id: string; title: string }
+      | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Notification not found.' });
+      return;
+    }
+    db.prepare('DELETE FROM notifications WHERE id = ?').run(id);
+    writeAuditLog({
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'delete',
+      entityType: 'notification',
+      entityId: id,
+      summary: `Deleted notification "${row.title.slice(0, 60)}".`,
+      ipAddress: getClientIp(req),
+    });
     res.json({ ok: true });
   });
 
@@ -2003,7 +2273,7 @@ export function registerAdminCmsRoutes(
       actorRole: actor.role,
       action: 'settings_update',
       entityType: 'database',
-      summary: `Created verified SQLite backup ${backup.fileName} (${backup.sizeBytes} bytes).`,
+      summary: `Created verified SQLite backup ${backup.fileName} (${backup.sizeBytes} bytes, integrity: ${backup.integrity}).`,
       ipAddress: getClientIp(req),
     });
     res.status(201).json({
@@ -2012,6 +2282,8 @@ export function registerAdminCmsRoutes(
         fileName: backup.fileName,
         sizeBytes: backup.sizeBytes,
         createdAt: backup.createdAt,
+        integrity: backup.integrity,
+        prunedCount: backup.prunedCount,
       },
     });
   });

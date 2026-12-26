@@ -95,7 +95,8 @@ export function AdminPagesModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Page Title</th>
@@ -116,11 +117,11 @@ export function AdminPagesModule() {
                 <td className="px-4 py-3 text-ink-muted tabular-nums">{formatDateShort(p.updatedAt)}</td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1.5">
-                    <button type="button" onClick={() => setEditing({ ...p })} className="p-1.5 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${p.title}`}>
+                    <button type="button" onClick={() => setEditing({ ...p })} className="p-2 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${p.title}`}>
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     {can('delete_content') && (
-                      <button type="button" onClick={() => setDeleting(p)} className="p-1.5 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${p.title}`}>
+                      <button type="button" onClick={() => setDeleting(p)} className="p-2 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${p.title}`}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -296,7 +297,8 @@ export function AdminResearchModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Project Title</th>
@@ -313,18 +315,18 @@ export function AdminResearchModule() {
               <tr key={item.id} className="hover:bg-surface-subtle/60">
                 <td className="px-4 py-3">
                   <p className="font-medium text-ink">{item.title}</p>
-                  <p className="text-[11px] text-ink-subtle">{item.region} · {item.startYear}</p>
+                  <p className="text-xs text-ink-subtle">{item.region} · {item.startYear}</p>
                 </td>
                 <td className="px-4 py-3 text-ink-muted">{item.categoryName}</td>
                 <td className="px-4 py-3"><StatusBadge status={item.projectStatus} /></td>
                 <td className="px-4 py-3"><StatusBadge status={item.publishStatus} /></td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1.5">
-                    <button type="button" onClick={() => openEdit(item)} className="p-1.5 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${item.title}`}>
+                    <button type="button" onClick={() => openEdit(item)} className="p-2 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${item.title}`}>
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     {can('delete_content') && (
-                      <button type="button" onClick={() => setDeleting(item)} className="p-1.5 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${item.title}`}>
+                      <button type="button" onClick={() => setDeleting(item)} className="p-2 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${item.title}`}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -524,7 +526,8 @@ export function AdminPublicationsModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Title</th>
@@ -541,20 +544,20 @@ export function AdminPublicationsModule() {
               <tr key={pub.id} className="hover:bg-surface-subtle/60">
                 <td className="px-4 py-3">
                   <p className="font-medium text-ink">{pub.title}</p>
-                  <p className="text-[11px] text-ink-subtle">{pub.author} · {pub.year}</p>
+                  <p className="text-xs text-ink-subtle">{pub.author} · {pub.year}</p>
                 </td>
                 <td className="px-4 py-3 text-ink-muted">{pub.categoryName}</td>
-                <td className="px-4 py-3 font-mono text-[11px] text-ink-muted">
+                <td className="px-4 py-3 font-mono text-xs text-ink-muted">
                   {pub.pdfFileName ? pub.pdfFileName : 'No file'}
                 </td>
                 <td className="px-4 py-3"><StatusBadge status={pub.status} /></td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1.5">
-                    <button type="button" onClick={() => setEditing({ ...pub })} className="p-1.5 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${pub.title}`}>
+                    <button type="button" onClick={() => setEditing({ ...pub })} className="p-2 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${pub.title}`}>
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     {can('delete_content') && (
-                      <button type="button" onClick={() => setDeleting(pub)} className="p-1.5 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${pub.title}`}>
+                      <button type="button" onClick={() => setDeleting(pub)} className="p-2 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${pub.title}`}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -605,7 +608,7 @@ export function AdminPublicationsModule() {
             <div className="border border-dashed border-border-strong rounded-md p-4 flex flex-wrap items-center justify-between gap-3 bg-surface-subtle">
               <div>
                 <p className="font-semibold text-ink">PDF Document Upload (Max 5 MB)</p>
-                <p className="text-[11px] text-ink-muted">{editing.pdfFileName ?? 'No PDF file attached yet.'}</p>
+                <p className="text-xs text-ink-muted">{editing.pdfFileName ?? 'No PDF file attached yet.'}</p>
               </div>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border-hairline bg-surface font-semibold cursor-pointer hover:bg-surface-muted">
                 <Upload className="w-3.5 h-3.5" />
@@ -720,7 +723,8 @@ export function AdminNewsModule() {
       </div>
 
       <div className="bg-surface border border-border-hairline rounded-lg overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <p className="sm:hidden px-4 py-1.5 text-xs text-ink-muted border-b border-border-hairline bg-surface-subtle">Scroll horizontally to view all columns.</p>
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="bg-surface-subtle border-b border-border-hairline text-ink-muted">
             <tr>
               <th className="px-4 py-3 font-semibold">Headline</th>
@@ -741,11 +745,11 @@ export function AdminNewsModule() {
                 <td className="px-4 py-3"><StatusBadge status={n.status} /></td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1.5">
-                    <button type="button" onClick={() => setEditing({ ...n })} className="p-1.5 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${n.title}`}>
+                    <button type="button" onClick={() => setEditing({ ...n })} className="p-2 rounded border border-border-hairline text-ink-muted hover:text-ink cursor-pointer" aria-label={`Edit ${n.title}`}>
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     {can('delete_content') && (
-                      <button type="button" onClick={() => setDeleting(n)} className="p-1.5 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${n.title}`}>
+                      <button type="button" onClick={() => setDeleting(n)} className="p-2 rounded border border-border-hairline text-status-danger hover:bg-status-danger-bg cursor-pointer" aria-label={`Delete ${n.title}`}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}

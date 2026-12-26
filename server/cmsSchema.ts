@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { db, writeAuditLog } from './db.ts';
 import { generateId } from './security.ts';
 import {
@@ -296,8 +297,10 @@ export function initCmsSchema(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_pages_status ON pages(status) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_pages_status_updated ON pages(status, updated_at DESC) WHERE deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_work_areas_order ON work_areas(display_order ASC) WHERE deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_faqs_order ON faqs(sort_order ASC) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_faqs_pub_order ON faqs(sort_order ASC) WHERE deleted_at IS NULL AND status = 'published';
     CREATE INDEX IF NOT EXISTS idx_nav_menu_order ON navigation_items(menu_location, sort_order ASC);
     CREATE INDEX IF NOT EXISTS idx_research_cat ON research_projects(category_id);
     CREATE INDEX IF NOT EXISTS idx_research_pub_feat ON research_projects(featured DESC, created_at DESC) WHERE deleted_at IS NULL AND publish_status = 'published';
@@ -306,9 +309,13 @@ export function initCmsSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_programs_pub_feat ON programs(featured DESC, updated_at DESC) WHERE deleted_at IS NULL AND publish_status = 'published';
     CREATE INDEX IF NOT EXISTS idx_news_pub_date ON news_articles(publication_date DESC) WHERE deleted_at IS NULL AND status = 'published';
     CREATE INDEX IF NOT EXISTS idx_events_date ON events(date ASC) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_events_pub_date ON events(date ASC) WHERE deleted_at IS NULL AND publish_status = 'published';
     CREATE INDEX IF NOT EXISTS idx_gallery_order ON gallery_items(sort_order ASC) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_gallery_pub_order ON gallery_items(sort_order ASC) WHERE deleted_at IS NULL AND status = 'published';
     CREATE INDEX IF NOT EXISTS idx_team_order ON team_members(display_order ASC) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_team_pub_order ON team_members(display_order ASC) WHERE deleted_at IS NULL AND status = 'published';
     CREATE INDEX IF NOT EXISTS idx_media_uploaded ON media_assets(uploaded_at DESC) WHERE deleted_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_media_deleted_uploaded ON media_assets(deleted_at, uploaded_at DESC);
     CREATE INDEX IF NOT EXISTS idx_contact_unread ON contact_messages(submitted_at DESC) WHERE deleted_at IS NULL AND is_read = 0 AND is_archived = 0;
     CREATE INDEX IF NOT EXISTS idx_inquiries_status ON partnership_inquiries(status, submitted_at DESC) WHERE deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(is_read, created_at DESC);
@@ -638,8 +645,43 @@ export function migrateBaselineContent(forceMissing: boolean, actor?: { id: stri
   }
 }
 
-export function createDatabaseBackup(label = 'manual'): { fileName: string; filePath: string; sizeBytes: number; createdAt: string } {
-  fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+function getRetentionCount(): number {
+  const raw = Number.parseInt(process.env.BACKUP_RETENTION_COUNT ?? '10', 10);
+  if (!Number.isFinite(raw)) return 10;
+  return Math.min(100, Math.max(1, raw));
+}
+
+export function pruneOldBackups(keepCount = getRetentionCount()): string[] {
+  if (!fs.existsSync(BACKUPS_DIR)) return [];
+  const entries = fs
+    .readdirSync(BACKUPS_DIR)
+    .filter((f) => f.startsWith('xaladhalay-') && f.endsWith('.sqlite'))
+    .map((fileName) => {
+      const fullPath = path.resolve(BACKUPS_DIR, fileName);
+      const mtimeMs = fs.statSync(fullPath).mtimeMs;
+      return { fileName, fullPath, mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  const removed: string[] = [];
+  for (const old of entries.slice(keepCount)) {
+    if (old.fullPath.startsWith(BACKUPS_DIR + path.sep)) {
+      fs.unlinkSync(old.fullPath);
+      removed.push(old.fileName);
+    }
+  }
+  return removed;
+}
+
+export function createDatabaseBackup(label = 'manual'): {
+  fileName: string;
+  filePath: string;
+  sizeBytes: number;
+  createdAt: string;
+  integrity: string;
+  prunedCount: number;
+} {
+  fs.mkdirSync(BACKUPS_DIR, { recursive: true, mode: 0o700 });
   const safeLabel = label.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'manual';
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const fileName = `xaladhalay-${safeLabel}-${stamp}.sqlite`;
@@ -647,13 +689,46 @@ export function createDatabaseBackup(label = 'manual'): { fileName: string; file
   if (!filePath.startsWith(BACKUPS_DIR + path.sep)) {
     throw new Error('Invalid backup target path.');
   }
+
+  // Atomic, WAL-safe snapshot via SQLite VACUUM INTO
   db.exec(`VACUUM INTO '${filePath.replace(/'/g, "''")}'`);
+
+  // Restrict backup file permissions to owner read/write only
+  try {
+    fs.chmodSync(filePath, 0o600);
+  } catch {
+    // Non-fatal on filesystems that do not support POSIX chmod
+  }
+
+  // Verify snapshot integrity immediately before accepting it
+  let integrity = 'unknown';
+  const verify = new DatabaseSync(filePath, { readOnly: true });
+  try {
+    const check = verify.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined;
+    integrity = check?.integrity_check ?? 'failed';
+  } finally {
+    verify.close();
+  }
+
+  if (integrity !== 'ok') {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {
+      // Ignore cleanup errors
+    }
+    throw new Error(`Backup integrity check failed (${integrity}). Snapshot removed.`);
+  }
+
   const stat = fs.statSync(filePath);
+  const pruned = pruneOldBackups();
+
   return {
     fileName,
     filePath,
     sizeBytes: stat.size,
     createdAt: new Date().toISOString(),
+    integrity,
+    prunedCount: pruned.length,
   };
 }
 

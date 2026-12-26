@@ -8,7 +8,14 @@ interface SafeImageProps {
   className?: string;
   fallbackTitle?: string;
   eager?: boolean;
+  sizes?: string;
 }
+
+const RESPONSIVE_WEBP_SET = new Set([
+  '/images/hero_dialogue.webp',
+  '/images/research_archive.webp',
+  '/images/peace_workshop.webp',
+]);
 
 export function SafeImage({
   src,
@@ -16,6 +23,7 @@ export function SafeImage({
   className = '',
   fallbackTitle,
   eager = false,
+  sizes = '(max-width: 768px) 100vw, 50vw',
 }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
 
@@ -40,9 +48,16 @@ export function SafeImage({
     );
   }
 
+  const isResponsive = RESPONSIVE_WEBP_SET.has(src);
+  const srcSet = isResponsive
+    ? `${src.replace(/\.webp$/, '-sm.webp')} 640w, ${src} 1280w`
+    : undefined;
+
   return (
     <img
       src={src}
+      srcSet={srcSet}
+      sizes={isResponsive ? sizes : undefined}
       alt={alt}
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : undefined}

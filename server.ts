@@ -51,6 +51,12 @@ import {
 } from './server/security.ts';
 import { initCmsSchema } from './server/cmsSchema.ts';
 import { registerAdminCmsRoutes, registerPublicCmsRoutes } from './server/cmsRoutes.ts';
+import {
+  buildPublicBaseUrl,
+  getEmailConfigStatus,
+  isEmailConfigured,
+  sendPasswordResetEmail,
+} from './server/mailer.ts';
 
 dotenv.config();
 
@@ -416,9 +422,10 @@ async function createApp() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (isProd) {
+      res.setHeader('X-Frame-Options', 'DENY');
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
       );
     }
     if (isHttpsRequest(req)) {
@@ -589,10 +596,38 @@ async function createApp() {
                 }
               })
             );
+            const driftTables: string[] = [];
+            const sqliteCountSql: Record<string, string> = {
+              site_settings: 'SELECT COUNT(*) AS c FROM site_settings',
+              work_areas: "SELECT COUNT(*) AS c FROM work_areas WHERE deleted_at IS NULL AND status = 'published'",
+              faqs: "SELECT COUNT(*) AS c FROM faqs WHERE deleted_at IS NULL AND status = 'published'",
+              navigation_items: 'SELECT COUNT(*) AS c FROM navigation_items WHERE is_active = 1',
+              pages: "SELECT COUNT(*) AS c FROM pages WHERE deleted_at IS NULL AND status = 'published'",
+              research_categories: 'SELECT COUNT(*) AS c FROM research_categories',
+              research_projects: "SELECT COUNT(*) AS c FROM research_projects WHERE deleted_at IS NULL AND publish_status = 'published'",
+              publication_categories: 'SELECT COUNT(*) AS c FROM publication_categories',
+              publications: "SELECT COUNT(*) AS c FROM publications WHERE deleted_at IS NULL AND status = 'published'",
+              programs: "SELECT COUNT(*) AS c FROM programs WHERE deleted_at IS NULL AND publish_status = 'published'",
+              news_articles: "SELECT COUNT(*) AS c FROM news_articles WHERE deleted_at IS NULL AND status = 'published'",
+              events: "SELECT COUNT(*) AS c FROM events WHERE deleted_at IS NULL AND publish_status = 'published'",
+              gallery_items: "SELECT COUNT(*) AS c FROM gallery_items WHERE deleted_at IS NULL AND status = 'published'",
+              team_members: "SELECT COUNT(*) AS c FROM team_members WHERE deleted_at IS NULL AND status = 'published'",
+            };
+            for (const tbl of publicTables) {
+              const localCount = Number((db.prepare(sqliteCountSql[tbl]).get() as { c: number }).c);
+              if (typeof counts[tbl] === 'number' && counts[tbl] !== localCount) {
+                driftTables.push(`${tbl}:sqlite=${localCount},supabase=${counts[tbl]}`);
+              }
+            }
             supabaseStatus = {
               reachable: true,
               status: ping.status,
-              ...({ publicTables: counts } as Record<string, unknown>),
+              ...({
+                publicTables: counts,
+                authoritative: 'sqlite',
+                inSync: driftTables.length === 0,
+                driftTables,
+              } as Record<string, unknown>),
             };
           } else {
             supabaseStatus = {
@@ -619,6 +654,72 @@ async function createApp() {
     } catch {
       res.status(503).json({ ok: false, error: 'Database check failed.' });
     }
+  });
+
+  // Dynamic sitemap.xml driven directly by published database records (excludes drafts & private routes)
+  app.get('/sitemap.xml', (req, res) => {
+    const base = buildPublicBaseUrl(String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '')).replace(/\/+$/, '');
+    const escapeXml = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+    const staticPaths = [
+      '/',
+      '/about',
+      '/about/history',
+      '/about/mission-vision',
+      '/about/values',
+      '/about/leadership',
+      '/our-work',
+      '/research',
+      '/research/ongoing',
+      '/research/completed',
+      '/publications',
+      '/publications/research-papers',
+      '/publications/reports',
+      '/publications/policy-briefs',
+      '/publications/academic-articles',
+      '/publications/educational-resources',
+      '/programs',
+      '/news',
+      '/events',
+      '/gallery',
+      '/team',
+      '/contact',
+      '/search',
+      '/faq',
+      '/privacy-policy',
+      '/terms',
+    ];
+
+    const urlSet = new Map<string, string | undefined>();
+    for (const p of staticPaths) urlSet.set(p, undefined);
+
+    const safeAdd = (rows: Array<{ slug: string; updated_at?: string }>, prefix: string) => {
+      for (const r of rows) {
+        if (!r.slug) continue;
+        const lastmod = r.updated_at ? String(r.updated_at).slice(0, 10) : undefined;
+        urlSet.set(`${prefix}/${encodeURIComponent(r.slug)}`, lastmod);
+      }
+    };
+
+    safeAdd(db.prepare("SELECT slug, updated_at FROM work_areas WHERE deleted_at IS NULL AND status = 'published' ORDER BY display_order ASC").all() as Array<{ slug: string; updated_at?: string }>, '/our-work');
+    safeAdd(db.prepare("SELECT slug, updated_at FROM research_projects WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY updated_at DESC").all() as Array<{ slug: string; updated_at?: string }>, '/research');
+    safeAdd(db.prepare("SELECT slug, updated_at FROM publications WHERE deleted_at IS NULL AND status = 'published' ORDER BY updated_at DESC").all() as Array<{ slug: string; updated_at?: string }>, '/publications');
+    safeAdd(db.prepare("SELECT slug, updated_at FROM programs WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY updated_at DESC").all() as Array<{ slug: string; updated_at?: string }>, '/programs');
+    safeAdd(db.prepare("SELECT slug, updated_at FROM news_articles WHERE deleted_at IS NULL AND status = 'published' ORDER BY updated_at DESC").all() as Array<{ slug: string; updated_at?: string }>, '/news');
+    safeAdd(db.prepare("SELECT slug, updated_at FROM events WHERE deleted_at IS NULL AND publish_status = 'published' ORDER BY updated_at DESC").all() as Array<{ slug: string; updated_at?: string }>, '/events');
+    safeAdd(db.prepare("SELECT slug, updated_at FROM team_members WHERE deleted_at IS NULL AND status = 'published' ORDER BY display_order ASC").all() as Array<{ slug: string; updated_at?: string }>, '/team');
+
+    const entries = Array.from(urlSet.entries()).map(([p, lastmod]) =>
+      lastmod
+        ? `  <url><loc>${escapeXml(`${base}${p}`)}</loc><lastmod>${escapeXml(lastmod)}</lastmod></url>`
+        : `  <url><loc>${escapeXml(`${base}${p}`)}</loc></url>`
+    );
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.send(xml);
   });
 
   app.get('/api/settings', (req, res) => {
@@ -906,7 +1007,7 @@ async function createApp() {
     res.json({ authenticated: true, user: resolved.user, sessionId: resolved.sessionId });
   });
 
-  app.post('/api/auth/forgot-password', (req, res) => {
+  app.post('/api/auth/forgot-password', async (req, res) => {
     const ip = getClientIp(req);
     if (!checkRateLimit('forgot', ip, 8, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many requests. Please wait before trying again.' });
@@ -920,9 +1021,9 @@ async function createApp() {
 
     const found = db
       .prepare(
-        `SELECT u.id, u.role_slug, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.email = ? AND u.status = 'active'`
+        `SELECT u.id, u.email, u.role_slug, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.email = ? AND u.status = 'active'`
       )
-      .get(parsed.data.email) as { id: string; role_slug: string; full_name: string } | undefined;
+      .get(parsed.data.email) as { id: string; email: string; role_slug: string; full_name: string } | undefined;
 
     if (found) {
       const resetToken = generateOpaqueToken(24);
@@ -931,6 +1032,16 @@ async function createApp() {
         'UPDATE users SET reset_token_hash = ?, reset_token_expires_at = ?, updated_at = ? WHERE id = ?'
       ).run(hashToken(resetToken), expiresAt, new Date().toISOString(), found.id);
 
+      const baseUrl = buildPublicBaseUrl(String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''));
+      const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(resetToken)}`;
+      const expiresMinutes = Math.max(1, Math.round(RESET_TOKEN_TTL_MS / 60000));
+      const mailResult = await sendPasswordResetEmail({
+        to: found.email,
+        fullName: found.full_name,
+        resetUrl,
+        expiresMinutes,
+      });
+
       writeAuditLog({
         actorUserId: found.id,
         actorName: found.full_name,
@@ -938,16 +1049,23 @@ async function createApp() {
         action: 'password_reset_requested',
         entityType: 'auth',
         entityId: found.id,
-        summary: 'Password reset token generated.',
+        summary: mailResult.delivered
+          ? `Password reset email dispatched via ${mailResult.provider}${mailResult.messageId ? ` (id: ${mailResult.messageId})` : ''}.`
+          : `Password reset token generated (email delivery: ${mailResult.reason ?? 'unavailable'}).`,
         ipAddress: ip,
       });
+    } else {
+      // Equalize timing slightly when account does not exist
+      equalizeLoginTiming('dummy-reset-timing-pad');
     }
 
-    // Generic response prevents account enumeration
+    // Generic response prevents account enumeration regardless of account existence or email status
     res.json({
       ok: true,
-      message:
-        'If an active account matches that email, a password reset link has been prepared. External email delivery requires configuring SMTP on the server; an administrator can also issue a one-time reset link from User Management.',
+      emailConfigured: isEmailConfigured(),
+      message: isEmailConfigured()
+        ? 'If an active account matches that email, a one-time password reset link has been sent.'
+        : 'If an active account matches that email, a password reset token has been prepared. Configure RESEND_API_KEY on the server to enable automatic email delivery, or ask a Super Administrator to issue a one-time reset link.',
     });
   });
 
@@ -1021,8 +1139,15 @@ async function createApp() {
         ipAddress: ip,
       });
       db.exec('COMMIT');
-    } catch {
-      db.exec('ROLLBACK');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Ignore rollback failure if transaction closed
+      }
+      console.error('[auth] password_reset_db_error', {
+        errorType: err instanceof Error ? err.name : 'unknown',
+      });
       res.status(500).json({ error: 'Failed to reset password.' });
       return;
     }
@@ -2125,6 +2250,16 @@ async function createApp() {
   });
 
   /* ==================== SITE SETTINGS & INSTITUTIONAL LOGO (ADMIN) ==================== */
+
+  app.get('/api/admin/email/status', requirePermission('manage_settings'), (req, res) => {
+    const emailStatus = getEmailConfigStatus();
+    const appUrlOrigin = buildPublicBaseUrl(String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ...emailStatus,
+      appUrlOrigin,
+    });
+  });
 
   app.patch('/api/admin/settings', requirePermission('manage_settings'), (req: AuthenticatedRequest, res) => {
     const actor = req.authUser!;

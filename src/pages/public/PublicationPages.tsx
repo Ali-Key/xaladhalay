@@ -5,7 +5,7 @@ import { usePlatform } from '../../context/PlatformContext';
 import type { Publication, PublicationCategorySlug } from '../../types/platform';
 import { formatDateShort, isSafeUrl } from '../../utils/security';
 import { PageHero } from './AboutPages';
-import { EmptyState, Pagination } from '../../components/ui/InstitutionalUI';
+import { EmptyState, FormattedProse, GridSkeleton, Pagination } from '../../components/ui/InstitutionalUI';
 
 function downloadPublicationBrief(pub: Publication) {
   if (pub.pdfUrl && isSafeUrl(pub.pdfUrl)) {
@@ -48,7 +48,7 @@ export function PublicationsListPage({
 }: {
   presetCategory?: PublicationCategorySlug;
 }) {
-  const { db } = usePlatform();
+  const { db, loadingContent, contentError, refreshContent } = usePlatform();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>(presetCategory ?? 'all');
   const [year, setYear] = useState('all');
@@ -125,7 +125,7 @@ export function PublicationsListPage({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search title, abstract, or author..."
-                  className="w-full rounded-md border border-border-hairline bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
+                  className="w-full rounded-md border border-border-control bg-surface pl-10 pr-3 py-2 text-sm font-normal focus:border-brand-green"
                 />
               </div>
             </label>
@@ -173,7 +173,23 @@ export function PublicationsListPage({
             Showing {filtered.length} publication{filtered.length === 1 ? '' : 's'}
           </p>
 
-          {filtered.length === 0 ? (
+          {loadingContent && published.length === 0 ? (
+            <GridSkeleton count={6} cols={3} heightClass="h-60" label="Loading publications" />
+          ) : published.length === 0 && contentError ? (
+            <EmptyState
+              title="Unable to load publications"
+              description={contentError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refreshContent()}
+                  className="px-4 py-2 rounded-md bg-brand-green text-white text-xs font-semibold hover:bg-brand-green-hover cursor-pointer"
+                >
+                  Retry
+                </button>
+              }
+            />
+          ) : filtered.length === 0 ? (
             <EmptyState
               title="No matching publications found"
               description="Adjust your search or filter selections."
@@ -276,7 +292,7 @@ export function PublicationDetailPage() {
           <div className="lg:col-span-8 flex flex-col gap-6">
             <div className="bg-surface border border-border-hairline rounded-md p-6 sm:p-8 flex flex-col gap-5">
               <h2 className="font-headline text-2xl font-semibold text-ink">Abstract</h2>
-              <p className="text-base text-ink-muted leading-relaxed">{pub.abstract}</p>
+              <FormattedProse text={pub.abstract} />
               <div className="pt-4 border-t border-border-hairline flex flex-wrap items-center gap-3">
                 <button
                   type="button"

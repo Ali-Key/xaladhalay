@@ -146,6 +146,18 @@ const AdminReportsModule = lazy(() =>
 const AdminServerAuditLogsModule = lazy(() =>
   import('./pages/admin/AdminAccessModules').then((m) => ({ default: m.AdminServerAuditLogsModule }))
 );
+const AdminNavigationModule = lazy(() =>
+  import('./pages/admin/AdminExtendedModules').then((m) => ({ default: m.AdminNavigationModule }))
+);
+const AdminWorkAreasModule = lazy(() =>
+  import('./pages/admin/AdminExtendedModules').then((m) => ({ default: m.AdminWorkAreasModule }))
+);
+const AdminFaqsModule = lazy(() =>
+  import('./pages/admin/AdminExtendedModules').then((m) => ({ default: m.AdminFaqsModule }))
+);
+const AdminNotificationsModule = lazy(() =>
+  import('./pages/admin/AdminExtendedModules').then((m) => ({ default: m.AdminNotificationsModule }))
+);
 
 export default function App() {
   return (
@@ -252,6 +264,9 @@ export default function App() {
                 <Route path="dashboard" element={<AdminDashboardPage />} />
                 <Route path="content" element={<AdminContentHubModule />} />
                 <Route path="pages" element={<AdminPagesModule />} />
+                <Route path="work-areas" element={<AdminWorkAreasModule />} />
+                <Route path="faqs" element={<AdminFaqsModule />} />
+                <Route path="navigation" element={<AdminNavigationModule />} />
                 <Route path="research" element={<AdminResearchModule />} />
                 <Route path="publications" element={<AdminPublicationsModule />} />
                 <Route path="programs" element={<AdminProgramsModule />} />
@@ -261,6 +276,7 @@ export default function App() {
                 <Route path="team" element={<AdminTeamModule />} />
                 <Route path="messages" element={<AdminMessagesModule />} />
                 <Route path="inquiries" element={<AdminInquiriesModule />} />
+                <Route path="notifications" element={<AdminNotificationsModule />} />
                 <Route path="media" element={<AdminMediaModule />} />
                 <Route path="users" element={<AdminUsersDirectoryModule />} />
                 <Route path="profiles" element={<AdminProfilesModule />} />
