@@ -53,7 +53,7 @@ function AuthCardShell({
 
 /* ==================== MEMBER LOGIN (/login) ==================== */
 export function UserLoginPage() {
-  const { user, loading, isAdminTier, login } = useAuth();
+  const { user, loading, isAdminTier, needsAdminSetup, login } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -88,6 +88,15 @@ export function UserLoginPage() {
       subtitle="Access your Xaladhalay Institute account and profile"
     >
       <RouteSeo title="Sign In | Xaladhalay Institute" noIndex />
+      {needsAdminSetup && (
+        <AlertBanner tone="info">
+          No administrator account has been initialized in this database yet.{' '}
+          <Link to="/admin/login" className="font-semibold underline">
+            Complete initial Admin Portal setup
+          </Link>{' '}
+          before signing in.
+        </AlertBanner>
+      )}
       {error && <AlertBanner tone="danger">{error}</AlertBanner>}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">

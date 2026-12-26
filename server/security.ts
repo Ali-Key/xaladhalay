@@ -29,7 +29,19 @@ export function hashPassword(password: string, salt?: string): { hash: string; s
   return { hash: derived.toString('hex'), salt: usedSalt };
 }
 
+const HEX_RE = /^[0-9a-f]+$/i;
+
 export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
+  if (
+    typeof password !== 'string' ||
+    typeof salt !== 'string' ||
+    typeof expectedHash !== 'string' ||
+    salt.length === 0 ||
+    expectedHash.length !== 128 ||
+    !HEX_RE.test(expectedHash)
+  ) {
+    return false;
+  }
   const derived = crypto.scryptSync(password, salt, 64, {
     N: 16384,
     r: 8,

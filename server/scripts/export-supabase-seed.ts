@@ -2,7 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DB_PATH = path.resolve(process.cwd(), 'data', 'xaladhalay.sqlite');
+const DB_PATH = (process.env.SQLITE_DB_PATH ?? '').trim()
+  ? path.resolve((process.env.SQLITE_DB_PATH ?? '').trim())
+  : path.resolve(
+      (process.env.DATA_DIR ?? '').trim()
+        ? path.resolve((process.env.DATA_DIR ?? '').trim())
+        : path.resolve(process.cwd(), 'data'),
+      'xaladhalay.sqlite'
+    );
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'supabase', 'migrations');
 const SEED_OUT = path.join(MIGRATIONS_DIR, '004_seed_all_data.sql');
 const COMBINED_OUT = path.resolve(process.cwd(), 'supabase', 'ALL_IN_ONE_SETUP.sql');

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { db, writeAuditLog } from './db.ts';
+import { DATA_DIR, db, writeAuditLog } from './db.ts';
 import { generateId } from './security.ts';
 import {
   SEED_EVENTS,
@@ -20,7 +20,7 @@ import {
   SEED_WORK_AREAS,
 } from './seedData.ts';
 
-export const BACKUPS_DIR = path.resolve(process.cwd(), 'data', 'backups');
+export const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
 
 export function initCmsSchema(): void {
   db.exec(`

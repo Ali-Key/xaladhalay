@@ -1,11 +1,13 @@
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import dotenv from 'dotenv';
 import { z } from 'zod';
 import {
+  IS_CUSTOM_DATA_DIR,
   UPLOADS_DIR,
+  checkpointAndCloseDatabase,
   countActiveSuperAdmins,
   countAllSuperAdmins,
   db,
@@ -59,26 +61,40 @@ import {
   sendPasswordResetEmail,
 } from './server/mailer.ts';
 
-dotenv.config();
-
 initDatabase();
 initCmsSchema();
 
 /**
  * If server-side bootstrap environment variables are configured, ensure the
  * configured Super Admin exists (never uses hardcoded fallback passwords).
+ * Never overwrites an existing account's password, role, or status on restart.
  */
 function ensureEnvBootstrapAdmin(): void {
   const email = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
   const fullName = process.env.ADMIN_BOOTSTRAP_NAME?.trim() || 'Super Administrator';
-  if (!email || !password || password.length < 8) return;
+  if (!email && !password) return;
+  if (!email || !password || password.length < 8) {
+    console.warn(
+      '[auth] ADMIN_BOOTSTRAP_EMAIL or ADMIN_BOOTSTRAP_PASSWORD is incomplete (password must be at least 8 characters). Bootstrap skipped.'
+    );
+    return;
+  }
 
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as
+  const existing = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email) as
     | { id: string }
     | undefined;
   if (existing) {
-    // Never overwrite an already-initialized account's password, role, or status on server restart.
+    // Preserve already-initialized accounts, passwords, roles, and statuses across restarts.
+    const existingProfile = db
+      .prepare('SELECT user_id FROM profiles WHERE user_id = ?')
+      .get(existing.id) as { user_id: string } | undefined;
+    if (!existingProfile) {
+      db.prepare(`
+        INSERT INTO profiles (user_id, full_name, position, updated_at)
+        VALUES (?, ?, 'Super Administrator', ?)
+      `).run(existing.id, fullName.slice(0, 120), new Date().toISOString());
+    }
     return;
   }
 
@@ -106,13 +122,40 @@ function ensureEnvBootstrapAdmin(): void {
       summary: 'Super Admin account synchronized from server environment configuration.',
     });
     db.exec('COMMIT');
+    console.info('[auth] Super Admin account initialized from server environment configuration.');
   } catch (err) {
-    db.exec('ROLLBACK');
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback failure if transaction closed
+    }
     throw err;
   }
 }
 
+function logStartupAuthDiagnostics(): void {
+  const superAdminCount = countAllSuperAdmins();
+  const storageMode = IS_CUSTOM_DATA_DIR ? 'persistent_custom_path' : 'default_project_data_dir';
+  console.info('[db] Authoritative auth database initialized', {
+    engine: 'sqlite',
+    storageMode,
+    superAdminCount,
+    emailConfigured: isEmailConfigured(),
+  });
+  if (process.env.NODE_ENV === 'production' && !IS_CUSTOM_DATA_DIR) {
+    console.warn(
+      '[db] WARNING: Using default ./data/xaladhalay.sqlite in production. Configure DATA_DIR or SQLITE_DB_PATH outside the deploy folder so user accounts survive publishing.'
+    );
+  }
+  if (superAdminCount === 0) {
+    console.warn(
+      '[auth] WARNING: Zero Super Admin accounts exist in this database. Complete first-run setup at /admin/login or configure ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD.'
+    );
+  }
+}
+
 ensureEnvBootstrapAdmin();
+logStartupAuthDiagnostics();
 
 // Periodically prune expired/old revoked sessions (unref so it never blocks shutdown)
 setInterval(() => {
@@ -644,10 +687,21 @@ async function createApp() {
         }
       }
 
+      const superAdminCount = countAllSuperAdmins();
+      const envBootstrapConfigured = Boolean(
+        process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() &&
+          (process.env.ADMIN_BOOTSTRAP_PASSWORD ?? '').length >= 8
+      );
+
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         ok: true,
         database: 'sqlite',
+        authoritativeAuth: 'sqlite',
+        dataDirMode: IS_CUSTOM_DATA_DIR ? 'custom' : 'default',
+        authInitialized: superAdminCount > 0,
+        envBootstrapConfigured,
+        emailConfigured: isEmailConfigured(),
         supabaseConfigured,
         supabaseUrlValid,
         ...(supabaseStatus ? { supabaseStatus } : {}),
@@ -777,7 +831,7 @@ async function createApp() {
         res.status(409).json({ error: 'A Super Administrator account has already been initialized.' });
         return;
       }
-      const existingEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+      const existingEmail = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email);
       if (existingEmail) {
         db.exec('ROLLBACK');
         res.status(409).json({ error: 'An account with this email already exists.' });
@@ -855,11 +909,12 @@ async function createApp() {
     const found = db
       .prepare(`
         SELECT u.id, u.email, u.password_hash, u.password_salt, u.role_slug, u.status,
-               u.failed_login_attempts, u.locked_until, r.is_admin_tier, p.full_name
+               u.failed_login_attempts, u.locked_until, r.is_admin_tier,
+               COALESCE(p.full_name, u.username, u.email) AS full_name
         FROM users u
         JOIN roles r ON r.slug = u.role_slug
-        JOIN profiles p ON p.user_id = u.id
-        WHERE u.email = ?
+        LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE LOWER(u.email) = ?
       `)
       .get(email) as
       | {
@@ -1022,7 +1077,10 @@ async function createApp() {
 
     const found = db
       .prepare(
-        `SELECT u.id, u.email, u.role_slug, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.email = ? AND u.status = 'active'`
+        `SELECT u.id, u.email, u.role_slug, COALESCE(p.full_name, u.username, u.email) AS full_name
+         FROM users u
+         LEFT JOIN profiles p ON p.user_id = u.id
+         WHERE LOWER(u.email) = ? AND u.status = 'active'`
       )
       .get(parsed.data.email) as { id: string; email: string; role_slug: string; full_name: string } | undefined;
 
@@ -1085,7 +1143,11 @@ async function createApp() {
     const tokenHash = hashToken(parsed.data.token);
     const found = db
       .prepare(
-        `SELECT u.id, u.role_slug, u.status, u.reset_token_expires_at, p.full_name FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.reset_token_hash = ?`
+        `SELECT u.id, u.role_slug, u.status, u.reset_token_expires_at,
+                COALESCE(p.full_name, u.username, u.email) AS full_name
+         FROM users u
+         LEFT JOIN profiles p ON p.user_id = u.id
+         WHERE u.reset_token_hash = ?`
       )
       .get(tokenHash) as
       | {
@@ -1170,8 +1232,10 @@ async function createApp() {
     const tokenHash = hashToken(parsed.data.token);
     const found = db
       .prepare(`
-        SELECT u.id, u.pending_email, u.status, u.email_verify_expires_at, u.role_slug, p.full_name
-        FROM users u JOIN profiles p ON p.user_id = u.id
+        SELECT u.id, u.pending_email, u.status, u.email_verify_expires_at, u.role_slug,
+               COALESCE(p.full_name, u.username, u.email) AS full_name
+        FROM users u
+        LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.email_verify_token_hash = ?
       `)
       .get(tokenHash) as
@@ -1200,8 +1264,8 @@ async function createApp() {
     try {
       if (found.pending_email) {
         const taken = db
-          .prepare('SELECT id FROM users WHERE email = ? AND id != ?')
-          .get(found.pending_email, found.id);
+          .prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?')
+          .get(found.pending_email.toLowerCase(), found.id);
         if (taken) {
           db.exec('ROLLBACK');
           res.status(409).json({ error: 'That email address is already registered to another account.' });
@@ -1307,7 +1371,7 @@ async function createApp() {
       // Email changes require verification and are staged in pending_email
       if (email && email !== currentRow.email) {
         const emailTaken = db
-          .prepare('SELECT id FROM users WHERE email = ? AND id != ?')
+          .prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?')
           .get(email, userId);
         if (emailTaken) {
           db.exec('ROLLBACK');
@@ -1773,7 +1837,7 @@ async function createApp() {
       return;
     }
 
-    if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+    if (db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email)) {
       res.status(409).json({ error: 'An account with this email address already exists.' });
       return;
     }
@@ -2551,12 +2615,28 @@ async function createApp() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Xaladhalay server running on http://0.0.0.0:${port}`);
   });
+
+  const handleShutdown = (signal: string) => {
+    console.info(`[server] Received ${signal}; checkpointing database and closing gracefully.`);
+    server.close(() => {
+      checkpointAndCloseDatabase();
+      process.exit(0);
+    });
+    setTimeout(() => {
+      checkpointAndCloseDatabase();
+      process.exit(0);
+    }, 5000).unref();
+  };
+
+  process.once('SIGINT', () => handleShutdown('SIGINT'));
+  process.once('SIGTERM', () => handleShutdown('SIGTERM'));
 }
 
 createApp().catch((err) => {
   console.error('Failed to start server:', err);
+  checkpointAndCloseDatabase();
   process.exit(1);
 });

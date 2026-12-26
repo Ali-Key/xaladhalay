@@ -1,12 +1,45 @@
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { generateId, type AccountStatus, type RoleSlug } from './security.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
-const DB_PATH = path.resolve(DATA_DIR, 'xaladhalay.sqlite');
+function resolveStoragePaths(): {
+  dataDir: string;
+  dbPath: string;
+  uploadsDir: string;
+  isCustomDataDir: boolean;
+} {
+  const rawDbPath = (process.env.SQLITE_DB_PATH ?? '').trim();
+  const rawDataDir = (process.env.DATA_DIR ?? '').trim();
 
+  if (rawDbPath) {
+    const dbPath = path.resolve(rawDbPath);
+    const dataDir = rawDataDir ? path.resolve(rawDataDir) : path.dirname(dbPath);
+    return {
+      dataDir,
+      dbPath,
+      uploadsDir: path.resolve(dataDir, 'uploads'),
+      isCustomDataDir: true,
+    };
+  }
+
+  const dataDir = rawDataDir ? path.resolve(rawDataDir) : path.resolve(process.cwd(), 'data');
+  return {
+    dataDir,
+    dbPath: path.resolve(dataDir, 'xaladhalay.sqlite'),
+    uploadsDir: path.resolve(dataDir, 'uploads'),
+    isCustomDataDir: Boolean(rawDataDir),
+  };
+}
+
+const storage = resolveStoragePaths();
+export const DATA_DIR = storage.dataDir;
+export const UPLOADS_DIR = storage.uploadsDir;
+export const DB_PATH = storage.dbPath;
+export const IS_CUSTOM_DATA_DIR = storage.isCustomDataDir;
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
@@ -16,6 +49,23 @@ db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA busy_timeout = 5000;');
 db.exec('PRAGMA synchronous = NORMAL;');
 db.exec('PRAGMA temp_store = MEMORY;');
+
+let dbClosed = false;
+
+export function checkpointAndCloseDatabase(): void {
+  if (dbClosed) return;
+  dbClosed = true;
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch {
+    // Non-fatal if database is read-only or already shutting down
+  }
+  try {
+    db.close();
+  } catch {
+    // Non-fatal on shutdown
+  }
+}
 
 export function initDatabase(): void {
   db.exec(`
@@ -449,11 +499,18 @@ export function getUserWithProfileById(id: string): UserWithProfileRow | undefin
       SELECT
         u.id, u.email, u.username, u.role_slug, r.name AS role_name, r.is_admin_tier,
         u.status, u.email_verified, u.pending_email, u.created_at, u.updated_at, u.last_login_at,
-        p.full_name, p.phone, p.country, p.city, p.organization, p.position, p.bio,
-        p.avatar_url, p.updated_at AS profile_updated_at
+        COALESCE(p.full_name, u.username, u.email) AS full_name,
+        COALESCE(p.phone, '') AS phone,
+        COALESCE(p.country, '') AS country,
+        COALESCE(p.city, '') AS city,
+        COALESCE(p.organization, '') AS organization,
+        COALESCE(p.position, '') AS position,
+        COALESCE(p.bio, '') AS bio,
+        p.avatar_url,
+        COALESCE(p.updated_at, u.updated_at) AS profile_updated_at
       FROM users u
       JOIN roles r ON r.slug = u.role_slug
-      JOIN profiles p ON p.user_id = u.id
+      LEFT JOIN profiles p ON p.user_id = u.id
       WHERE u.id = ?
     `)
     .get(id) as UserWithProfileRow | undefined;
