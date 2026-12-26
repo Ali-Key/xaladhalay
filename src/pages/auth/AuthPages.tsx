@@ -100,7 +100,7 @@ export function UserLoginPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
+            placeholder="you@xaladhalay.so"
             className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal focus:border-brand-green"
           />
         </label>
@@ -202,7 +202,7 @@ export function ForgotPasswordPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
+            placeholder="you@xaladhalay.so"
             className="rounded-md border border-border-control px-3 py-2.5 text-sm font-normal focus:border-brand-green"
           />
         </label>

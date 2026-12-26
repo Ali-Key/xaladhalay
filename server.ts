@@ -55,6 +55,7 @@ import {
   buildPublicBaseUrl,
   getEmailConfigStatus,
   isEmailConfigured,
+  sendEmailVerificationEmail,
   sendPasswordResetEmail,
 } from './server/mailer.ts';
 
@@ -898,18 +899,18 @@ async function createApp() {
         WHERE id = ?
       `).run(shouldLock ? 0 : nextAttempts, lockUntil, new Date().toISOString(), found.id);
 
-      if (shouldLock) {
-        writeAuditLog({
-          actorUserId: found.id,
-          actorName: found.full_name,
-          actorRole: found.role_slug,
-          action: 'account_locked',
-          entityType: 'user',
-          entityId: found.id,
-          summary: `Account locked for 15 minutes after ${MAX_FAILED_LOGINS} failed sign-in attempts.`,
-          ipAddress: ip,
-        });
-      }
+      writeAuditLog({
+        actorUserId: found.id,
+        actorName: found.full_name,
+        actorRole: found.role_slug,
+        action: shouldLock ? 'account_locked' : 'login_failed',
+        entityType: shouldLock ? 'user' : 'auth',
+        entityId: found.id,
+        summary: shouldLock
+          ? `Account locked for 15 minutes after ${MAX_FAILED_LOGINS} failed sign-in attempts.`
+          : `Failed sign-in attempt (${nextAttempts}/${MAX_FAILED_LOGINS}) via ${portal === 'admin' ? 'Admin Portal' : 'Member Portal'}.`,
+        ipAddress: ip,
+      });
       res.status(401).json({ error: 'Invalid email address or password.' });
       return;
     }
@@ -1264,7 +1265,7 @@ async function createApp() {
     res.json({ user: formatUserResponse(fresh) });
   });
 
-  app.patch('/api/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.patch('/api/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
     const userId = req.authUser!.id;
     const parsed = profileUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1286,6 +1287,7 @@ async function createApp() {
     const currentRow = getUserWithProfileById(userId)!;
     const now = new Date().toISOString();
     let pendingEmailNotice = '';
+    let stagedVerify: { to: string; token: string } | null = null;
 
     db.exec('BEGIN');
     try {
@@ -1319,6 +1321,7 @@ async function createApp() {
           SET pending_email = ?, email_verify_token_hash = ?, email_verify_expires_at = ?, updated_at = ?
           WHERE id = ?
         `).run(email, hashToken(verifyToken), verifyExpires, now, userId);
+        stagedVerify = { to: email, token: verifyToken };
         pendingEmailNotice =
           ' Your new email address is staged pending verification and will take effect once verified.';
       }
@@ -1339,6 +1342,33 @@ async function createApp() {
       db.exec('ROLLBACK');
       res.status(500).json({ error: 'Failed to save profile changes.' });
       return;
+    }
+
+    if (stagedVerify) {
+      const baseUrl = buildPublicBaseUrl(String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''));
+      const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(stagedVerify.token)}`;
+      const expiresHours = Math.max(1, Math.round(VERIFY_TOKEN_TTL_MS / 3600000));
+      const mailResult = await sendEmailVerificationEmail({
+        to: stagedVerify.to,
+        fullName,
+        verifyUrl,
+        expiresHours,
+      });
+      pendingEmailNotice = mailResult.delivered
+        ? ' A verification link has been sent from no-reply@xaladhalay.so to your new email address.'
+        : ' Your new email address is staged pending verification.';
+      writeAuditLog({
+        actorUserId: userId,
+        actorName: fullName,
+        actorRole: currentRow.role_slug,
+        action: 'email_verification_requested',
+        entityType: 'auth',
+        entityId: userId,
+        summary: mailResult.delivered
+          ? `Email change verification sent via ${mailResult.provider}${mailResult.messageId ? ` (id: ${mailResult.messageId})` : ''}.`
+          : `Email change verification staged (email delivery: ${mailResult.reason ?? 'unavailable'}).`,
+        ipAddress: getClientIp(req),
+      });
     }
 
     const updated = getUserWithProfileById(userId)!;
@@ -1523,22 +1553,55 @@ async function createApp() {
     res.json({ ok: true });
   });
 
-  app.post('/api/profile/request-email-verification', requireAuth, (req: AuthenticatedRequest, res) => {
-    const userId = req.authUser!.id;
+  app.post('/api/profile/request-email-verification', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    const userId = authUser.id;
     if (!checkRateLimit('req_verify_email', `${userId}:${getClientIp(req)}`, 6, 15 * 60 * 1000)) {
       res.status(429).json({ error: 'Too many verification requests. Please wait before trying again.' });
       return;
     }
     const token = generateOpaqueToken(24);
     const expiresAt = new Date(Date.now() + VERIFY_TOKEN_TTL_MS).toISOString();
+    const row = db
+      .prepare('SELECT email, pending_email FROM users WHERE id = ?')
+      .get(userId) as { email: string; pending_email: string | null } | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
     db.prepare(
       'UPDATE users SET email_verify_token_hash = ?, email_verify_expires_at = ?, updated_at = ? WHERE id = ?'
     ).run(hashToken(token), expiresAt, new Date().toISOString(), userId);
 
+    const baseUrl = buildPublicBaseUrl(String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''));
+    const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(token)}`;
+    const expiresHours = Math.max(1, Math.round(VERIFY_TOKEN_TTL_MS / 3600000));
+    const mailResult = await sendEmailVerificationEmail({
+      to: row.pending_email || row.email,
+      fullName: authUser.fullName,
+      verifyUrl,
+      expiresHours,
+    });
+
+    writeAuditLog({
+      actorUserId: userId,
+      actorName: authUser.fullName,
+      actorRole: authUser.role,
+      action: 'email_verification_requested',
+      entityType: 'auth',
+      entityId: userId,
+      summary: mailResult.delivered
+        ? `Email verification sent via ${mailResult.provider}${mailResult.messageId ? ` (id: ${mailResult.messageId})` : ''}.`
+        : `Email verification token prepared (email delivery: ${mailResult.reason ?? 'unavailable'}).`,
+      ipAddress: getClientIp(req),
+    });
+
     res.json({
       ok: true,
-      message:
-        'Verification token prepared. Configure SMTP email delivery in production to email verification links automatically.',
+      delivered: mailResult.delivered,
+      message: mailResult.delivered
+        ? 'A verification link has been sent to your email address from no-reply@xaladhalay.so.'
+        : 'Verification token prepared, but email delivery is currently unavailable. Please try again later.',
     });
   });
 
@@ -2065,6 +2128,7 @@ async function createApp() {
       ipAddress: getClientIp(req),
     });
 
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       resetPath: `/reset-password?token=${encodeURIComponent(token)}`,
       expiresAt,

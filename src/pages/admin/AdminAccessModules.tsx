@@ -583,10 +583,12 @@ export function AdminUsersDirectoryModule() {
           <div className="flex flex-col gap-3 text-xs">
             <p className="text-ink-muted">
               Share this single-use password reset link securely with the user. It expires at{' '}
-              <strong>{new Date(resetLinkModal.expiresAt).toLocaleString()}</strong>.
+              <strong>{new Date(resetLinkModal.expiresAt).toLocaleString()}</strong> and cannot be viewed again after closing this window.
             </p>
             <input
               readOnly
+              autoComplete="off"
+              aria-label="One-time password reset link"
               value={resetLinkModal.resetUrl}
               onFocus={(e) => e.currentTarget.select()}
               className="rounded-md border border-border-control bg-surface-muted px-3 py-2 font-mono text-xs text-ink"
